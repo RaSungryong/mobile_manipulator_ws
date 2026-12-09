@@ -10,6 +10,10 @@ surprises you. Previous versions of this file (2026-07-31, 2026-09-02 and
 the session notes appended to it through 2026-10-06) are in git history;
 everything they listed as open is either done or restated below.
 
+**Design work in progress (2026-12-10, no code yet): plate manual calibration
+(Keyence on the plate, per tag).** Start from
+`docs/discussions/plate_manual_calibration/HANDOVER.md`.
+
 ---
 
 ## 0. The robot as it stands (2026-10-06)

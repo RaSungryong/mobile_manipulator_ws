@@ -2345,6 +2345,15 @@ front_cam at-rest view is stored with every calibration (D-27) so arrival-to-arr
 error can be compared later (O-12, open). Layout figures `06_plan_layout*.png`. Not
 implemented; nothing verified on the robot.
 
+Then (2026-12-09 … 12-10): D-29 … D-34 — results exported as a table and the planner regenerates
+the joint paths, per-stop automatic runs with tag selection and resume (only when front_cam's at-rest
+view is unchanged), three-layer storage, a re-calibration replaces only that tag's applied entry,
+and the first point of each tag is found by an AUTOMATIC stepped descent from 40 mm above the
+computed plate top (stop at −30 mm; user accepted the residual contact risk). Handover for the next
+session, with the implementation split (pure modules + offline check on a dev PC; waveform
+experiment, runner and verification on the robot PC): `docs/discussions/plate_manual_calibration/
+HANDOVER.md`. Still no code.
+
 Same session, docs tidy on the user's word: deleted `docs/lift_arm_base_z_analysis.md`
 (self-marked HISTORICAL, fixed 2026-09-11), `docs/TF_CHAIN_CALIBRATION_STATUS_kr.md`
 (a 2026-09-22 snapshot, superseded by `tf_chain.yaml`'s comments + `FRAMES_kr.md`) and
