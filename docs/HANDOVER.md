@@ -10,8 +10,10 @@ surprises you. Previous versions of this file (2026-07-31, 2026-09-02 and
 the session notes appended to it through 2026-10-06) are in git history;
 everything they listed as open is either done or restated below.
 
-**Design work in progress (2026-12-10, no code yet): plate manual calibration
-(Keyence on the plate, per tag).** Start from
+**In progress (2026-12-10): plate manual calibration (Keyence on the plate, per
+tag).** The offline half is written and checked (`apriltag_nav/plate_calib/`,
+`tools/check_plate_calib.py`); the ROS adapter, the groove waveform experiment
+and every on-robot check are open. Start from
 `docs/discussions/plate_manual_calibration/HANDOVER.md`.
 
 ---

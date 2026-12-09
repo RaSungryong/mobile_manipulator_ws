@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Offline check of the plate manual calibration (apriltag_nav.plate_calib).
+
+No ROS, no robot: the procedure runs against plate_calib.sim.SimRig (the
+plate's CAD shape, the planner URDF's kinematics, an oblique displacement
+sensor) and the solved arm base pose is compared with the pose the simulator
+was given.  What this does NOT show: how the real sensor behaves at a groove
+wall (V-05), reach limits and body clearance of the real arm (V-04), and
+anything about the ROS adapter, which does not exist yet.
+
+    python3 tools/check_plate_calib.py [-v]
+"""
+import csv
+import os
+import shutil
+import sys
+import tempfile
+
+import numpy as np
+import yaml
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'src'))
+
+from apriltag_nav.plate_calib import geometry as g              # noqa: E402
+from apriltag_nav.plate_calib import plan as pl                 # noqa: E402
+from apriltag_nav.plate_calib import procedure as pr            # noqa: E402
+from apriltag_nav.plate_calib import sensor, sim                # noqa: E402
+from apriltag_nav.plate_calib import solve as sv                # noqa: E402
+from apriltag_nav.plate_calib import store as st                # noqa: E402
+
+VERBOSE = '-v' in sys.argv
+OK, FAILED = [0], [0]
+
+
+def check(cond, text):
+    if cond:
+        OK[0] += 1
+        if VERBOSE:
+            print('  ok    ' + text)
+    else:
+        FAILED[0] += 1
+        print('  FAIL  ' + text)
+
+
+def section(title):
+    print(title)
+
+
+with open(os.path.join(HERE, '..', 'config', 'map.yaml')) as f:
+    MAP_TAGS = yaml.safe_load(f)['tags']
+MODEL = sensor.SensorModel()
+TMP = tempfile.mkdtemp(prefix='plate_calib_check_')
+
+
+def true_pose(stop, dx=7.0, dy=-12.0, dz=-15.0, dyaw=0.6, roll=0.3, pitch=-0.4):
+    nom = stop.T_plate_arm()
+    yaw = np.degrees(np.arctan2(nom[1, 0], nom[0, 0])) + dyaw
+    return sim.pose_T(nom[0, 3] + dx, nom[1, 3] + dy, nom[2, 3] + dz, yaw, roll, pitch)
+
+
+def pose_error(result, T):
+    """(position error mm, yaw error deg, tilt error deg) of a result against the true 4x4."""
+    Tr = np.array(result['T_plate_arm'])
+    dp = float(np.linalg.norm(Tr[:3, 3] - T[:3, 3]))
+    dR = Tr[:3, :3] @ T[:3, :3].T
+    yaw = abs(np.degrees(np.arctan2(dR[1, 0], dR[0, 0])))
+    tilt = np.degrees(np.arccos(max(-1.0, min(1.0, dR[2, 2]))))
+    return dp, yaw, float(tilt)
+
+
+def run(tag, session, T=None, e2g=None, resume=True, **rig_kw):
+    plan = pl.plan_for_tag(tag, MAP_TAGS)
+    T = true_pose(plan.stop) if T is None else T
+    kw = dict(chain_err=sim.pose_T(12.0, -9.0, 6.0, 0.4), noise_mm=0.01)
+    kw.update(rig_kw)
+    hooks = {k: kw.pop(k) for k in ('sensor_dead', 'blind', 'cancel_after_reads', 'fail_move_after') if k in kw}
+    rig = sim.SimRig(T, MODEL, **kw)
+    for k, v in hooks.items():
+        setattr(rig, k, v)
+    out = pr.run_tag(rig, os.path.join(TMP, session), plan, MODEL, resume=resume, edge_to_groove_mm=e2g)
+    return out, rig, plan, T
+
+
+# =====================================================================
+section('1. plate geometry')
+check(float(g.height(-800.0, 300.0)) == 0.0, 'a land reads 0')
+check(float(g.height(-600.0, 300.0)) == -20.0 and float(g.height(-400.0, 1200.0)) == -20.0, 'grooves are 20 deep')
+check(float(g.height(-584.9, 300.0)) == 0.0 and float(g.height(-585.1, 300.0)) == -20.0, 'groove wall at 15 mm from its centre')
+check(not np.isfinite(g.height(420.0, 820.0)), 'a round recess returns nothing')
+check(abs(float(g.height(0.0 + 100.0, 2495.0)) + 5.0) < 1e-9, 'chamfer: 5 mm down at 5 mm past its start')
+check(not np.isfinite(g.height(100.0, 2501.0)) and not np.isfinite(g.height(1200.0, 2400.0)), 'nothing beyond the plate / in a corner notch')
+check(g.on_land(-757.0, -601.0, 100.0) and not g.on_land(-508.0, 40.0, 100.0), 'on_land margin')
+
+# =====================================================================
+section('2. measurement plan = the accepted table (06_measurement_plan_kr.md)')
+TABLE = {  # stop y: (yaw crossing ys, lane features, surface points)
+    -2400: ((-2400, -1650), ['edge'], 10), -2000: ((-2400, -1300), ['ew', 'edge'], 13),
+    -1600: ((-2350, -850), ['ew'], 16), -1200: ((-1950, -450), ['ew'], 16), -800: ((-1550, -100), ['ew'], 16),
+    -400: ((-1100, 350), ['ew'], 16), 0: ((-750, 750), ['ew'], 16), 400: ((-350, 1100), ['ew'], 16),
+    800: ((100, 1550), ['ew'], 16), 1200: ((450, 1950), ['ew'], 16), 1600: ((850, 2350), ['ew'], 16),
+    2000: ((1300, 2400), ['ew', 'edge'], 13), 2400: ((1650, 2400), ['edge'], 10)}
+all_ok, seen = True, set()
+for tag in list(range(100, 126)):
+    p = pl.plan_for_tag(tag, MAP_TAGS)
+    ys, feats, n = TABLE[int(p.stop.stop_y)]
+    seen.add((p.stop.zone, int(p.stop.stop_y)))
+    got = (tuple(int(c.a[1]) for c in p.crossings[:2]), [c.kind for c in p.crossings[2:]], len(p.surface))
+    if got != (ys, feats, n):
+        all_ok = False
+        print('     tag %d: %r, table %r' % (tag, got, (ys, feats, n)))
+check(all_ok, 'tags 100-125: crossings, lane features and point counts match the table')
+check(len(seen) == 26, 'the 26 plate-1 tags map onto 13 stops per side')
+p106, p119 = pl.plan_for_tag(106, MAP_TAGS), pl.plan_for_tag(119, MAP_TAGS)
+check(p106.stop.side == -1 and p119.stop.side == +1 and p106.stop.stop_y == 0 and p119.stop.stop_y == 0,
+      'tag 106 (zone B) and 119 (zone C) are the y = 0 stops on opposite sides')
+check(all(x < 0 for x, _ in p106.surface) and all(x > 0 for x, _ in p119.surface), 'each side measures its own half')
+check(g.on_land(p106.surface[0][0], p106.surface[0][1], pl.FIRST_POINT_MARGIN), 'the first point is 100 mm clear of every feature')
+a = p106.stop.to_arm([-600.0, 300.0, 0.0])
+check(abs(a[0] + 300.0) < 1e-9 and abs(a[1] - 1010.0) < 1e-9 and abs(a[2] + 572.0) < 1e-9,
+      'zone B: plate +y is arm -x, the plate is at arm +y')
+a = p119.stop.to_arm([600.0, 300.0, 0.0])
+check(abs(a[0] - 300.0) < 1e-9 and abs(a[1] - 1010.0) < 1e-9, 'zone C: mirrored')
+p132, p144 = pl.plan_for_tag(132, MAP_TAGS), pl.plan_for_tag(144, MAP_TAGS)
+check(p132.stop.plate == 2 and p132.stop.zone == 'D' and p144.stop.zone == 'E' and p132.stop.stop_y == p144.stop.stop_y == 0,
+      'plate 2: tags 132 (D) and 144 (E) are its y = 0 stops')
+try:
+    pl.plan_for_tag(500, MAP_TAGS)
+    check(False, 'a tag that is not beside a plate is refused')
+except ValueError:
+    check(True, 'a tag that is not beside a plate is refused')
+
+# =====================================================================
+section('3. edge finder on synthetic passes')
+t = np.arange(0.0, 100.0, 0.2)
+tilt = 0.0175 * t                                   # 1 deg of leftover tilt: 1.75 mm over the pass
+raw = tilt.copy()
+ok = np.ones(len(t), bool)
+ok[(t > 35.05) & (t < 65.05)] = False               # abrupt on both sides
+edges, info = sv.find_edges(t, raw, ok, 2)
+check(abs(edges[0].t - 35.05) < 0.11 and abs(edges[1].t - 65.05) < 0.11 and edges[0].method == 'step',
+      'abrupt groove under a 1 deg tilt: both edges within 0.1 mm (an absolute +-0.5 mm level would fail here)')
+raw2, ok2 = tilt.copy(), np.ones(len(t), bool)
+ok2[(t > 35.05) & (t < 57.5)] = False               # near edge abrupt, then a ramp up the far wall
+ramp = (t >= 57.5) & (t < 65.05)
+raw2[ramp] = tilt[ramp] - 1.32 * (65.05 - t[ramp]) / 0.7976
+edges, info = sv.find_edges(t, raw2, ok2, 2)
+check(edges[1].method == 'ramp_fit' and abs(edges[1].t - 65.05) < 0.02, 'far wall ramp: line fit puts the edge within 0.02 mm')
+check(abs((edges[1].t - edges[0].t) - 30.0) < 0.12, 'groove width 30.0 from the two edges')
+thr = t[(t > 50) & ok2 & (np.abs(raw2 - tilt) <= 0.5)].min()
+check(65.05 - thr > 0.2, 'a threshold alone would have put that edge %.2f mm inside the groove' % (65.05 - thr))
+raw3, ok3 = tilt.copy(), np.ones(len(t), bool)
+ch = t >= 50.0
+raw3[ch] = tilt[ch] - 1.25 * (t[ch] - 50.0)
+ok3[t > 58.0] = False
+edges, info = sv.find_edges(t, raw3, ok3, 1)
+check(len(edges) == 1 and edges[0].method == 'ramp_fit' and abs(edges[0].t - 50.0) < 0.02, 'chamfered edge: the knee by line fit')
+try:
+    sv.find_edges(t, tilt, np.ones(len(t), bool), 2)
+    check(False, 'a pass with no groove is an error')
+except sv.SolveError:
+    check(True, 'a pass with no groove is an error')
+
+# =====================================================================
+section('4. a full tag: the pose the simulator was given comes back')
+out, rig, plan, T = run(106, 'ideal')
+check(out['status'] == 'done', 'tag 106 (zone B) completes: %s' % out.get('reason', ''))
+r = out['result']
+dp, dyaw, dtilt = pose_error(r, T)
+check(dp < 0.15 and dyaw < 0.01 and dtilt < 0.005, 'pose error %.3f mm, yaw %.4f deg, tilt %.4f deg (chain 15 mm / 0.4 deg off)' % (dp, dyaw, dtilt))
+check(abs(r['pose']['yaw_deg'] - (-89.4)) < 0.01 and abs(r['pose']['roll_deg'] - 0.3) < 0.005 and abs(r['pose']['pitch_deg'] + 0.4) < 0.005,
+      'yaw / roll / pitch read back as given')
+check(r['quality']['groove_width_err_mm'] < 0.15, 'groove widths within 0.15 mm of 30.0: %s' % r['quality']['groove_widths_mm'])
+check(r['crossings']['x_ns_lo']['edges'][1]['method'] == 'ramp_fit' and r['crossings']['x_ns_lo']['edges'][0]['method'] == 'step',
+      'N-S groove: near edge abrupt, far edge by the ramp fit')
+check(r['crossings']['x_ew']['edges'][0]['method'] == 'step' and r['crossings']['x_ew']['edges'][1]['method'] == 'step',
+      'E-W groove: both edges abrupt')
+check(r['plane']['n_points'] == 16 and r['plane']['rms_mm'] < 0.05, 'plane through 16 points, rms %.3f mm' % r['plane']['rms_mm'])
+check(abs(r['quality']['recheck_dz_mm']) < 0.05, 'first point re-read at the end: %.3f mm' % r['quality']['recheck_dz_mm'])
+check(rig.min_case_clearance > 8.0, 'the case never came closer than %.1f mm to the real surface' % rig.min_case_clearance)
+check(out['front_cam_before'] is not None and out['front_cam_moved'] == dict(fore_mm=0.0, lateral_mm=0.0, angle_deg=0.0),
+      'front_cam view stored before and after (D-27)')
+rows = st.TagStore(os.path.join(TMP, 'ideal'), 106).load_rows()
+check(len(rows) == out['n_readings'] and all(x['joints'] is not None for x in rows), 'every reading is in the raw file with its joint angles')
+print('     readings %d, moves %d' % (rig.n_reads, rig.n_moves))
+
+out, rig, plan, T = run(119, 'ideal')
+dp, dyaw, dtilt = pose_error(out['result'], T) if out['status'] == 'done' else (9, 9, 9)
+check(out['status'] == 'done' and dp < 0.15 and dyaw < 0.01, 'tag 119 (zone C): %.3f mm, %.4f deg' % (dp, dyaw))
+for tag in (132, 144):
+    out, rig, plan, T = run(tag, 'ideal')
+    dp, dyaw, dtilt = pose_error(out['result'], T) if out['status'] == 'done' else (9, 9, 9)
+    check(out['status'] == 'done' and dp < 0.15 and dyaw < 0.01, 'tag %d (plate 2, zone %s): %.3f mm, %.4f deg' % (tag, plan.stop.zone, dp, dyaw))
+
+# =====================================================================
+section('5. lane ends: the short edge, and the neighbour\'s edge-to-groove distance (D-20)')
+out101, rig, plan101, T = run(101, 'ends')
+check(out101['status'] == 'done', 'tag 101 (second from the end) completes: %s' % out101.get('reason', ''))
+r = out101['result']
+check(r['y_source'] == 'groove' and abs(r['edge_to_groove_measured_mm'] - 1290.0) < 0.25,
+      'it measures the groove AND the edge: edge-to-groove %.2f mm (CAD 1290)' % r['edge_to_groove_measured_mm'])
+out100, rig, plan100, T100 = run(100, 'ends')
+dp, dyaw, _ = pose_error(out100['result'], T100) if out100['status'] == 'done' else (9, 9, 9)
+check(out100['status'] == 'done' and dp < 0.25 and dyaw < 0.02, 'tag 100 (lane end) from the short edge: %.3f mm, %.4f deg' % (dp, dyaw))
+check(out100['result']['y_source'].startswith('edge (CAD') and len(out100['result']['plane']['normal']) == 3
+      and out100['result']['plane']['n_points'] == 10, 'end stop: 10 points, y from the edge with the CAD distance (flagged)')
+# a plate whose real edge is 0.8 mm further out than the CAD says
+y_edge = g.Y_EDGE
+g.Y_EDGE = y_edge + 0.8
+try:
+    o101, _, _, _ = run(101, 'ends_long')
+    e2g = o101['result']['edge_to_groove_measured_mm']
+    check(abs(e2g - 1290.8) < 0.25, 'longer plate: tag 101 measures edge-to-groove %.2f mm' % e2g)
+    o100, _, _, T100 = run(100, 'ends_long')
+    err_cad = abs(np.array(o100['result']['T_plate_arm'])[1, 3] - T100[1, 3])
+    d, src = pr.neighbour_edge_distance(os.path.join(TMP, 'ends_long'), plan100, MAP_TAGS)
+    o100b = pr.resolve_tag(os.path.join(TMP, 'ends_long'), plan100, MODEL, edge_to_groove_mm=d)
+    err_meas = abs(np.array(o100b['result']['T_plate_arm'])[1, 3] - T100[1, 3])
+    check(src == 101 and err_cad > 0.6 and err_meas < 0.3,
+          'tag 100: y error %.2f mm with the CAD distance, %.2f mm with tag 101\'s measured one' % (err_cad, err_meas))
+    check(o100b['result']['y_source'].startswith('edge (measured'), 're-solved from the raw file, source recorded')
+finally:
+    g.Y_EDGE = y_edge
+
+# =====================================================================
+section('6. an arm that is not its model: joint zero errors and sag')
+kw = dict(dq_deg=[0.0, -0.3, -0.5, 0.1, -0.1, -0.4], sag_mm_per_m2=3.0)
+o1, rig1, plan, T = run(119, 'arm_a', seed=1, **kw)
+o2, rig2, _, _ = run(119, 'arm_b', seed=2, **kw)
+check(o1['status'] == 'done' and o2['status'] == 'done', 'completes with joint errors up to 0.5 deg and 3 mm/m^2 of sag')
+if o1['status'] == 'done' and o2['status'] == 'done':
+    a, b = o1['result'], o2['result']
+    d = max(abs(a['pose'][k] - b['pose'][k]) for k in ('x_mm', 'y_mm', 'z_mm'))
+    da = max(abs(a['pose'][k] - b['pose'][k]) for k in ('yaw_deg', 'roll_deg', 'pitch_deg'))
+    check(d < 0.25 and da < 0.02, 'two runs at the same stop agree: %.3f mm, %.4f deg (repeatability)' % (d, da))
+    dp, dyaw, dtilt = pose_error(a, T)
+    print('     vs the true pose: %.2f mm, yaw %.3f deg, tilt %.3f deg  (the model error; not expected to vanish)' % (dp, dyaw, dtilt))
+    check(a['quality']['groove_width_err_mm'] < 0.6, 'groove widths within 0.6 mm: %s' % a['quality']['groove_widths_mm'])
+    print('     (the E-W width reads short because this arm is ~1 % longer than its model: a measured width is a local scale check)')
+    hm = a['height_map']
+    check('quadric' in hm and hm['quadric']['rms_after_mm'] < a['plane']['rms_mm'],
+          'height map: plane rms %.3f mm, %.3f mm after the quadric' % (a['plane']['rms_mm'], hm['quadric']['rms_after_mm']))
+    check(rig1.min_case_clearance > 6.0, 'case clearance stayed above %.1f mm' % rig1.min_case_clearance)
+
+# =====================================================================
+section('7. the first point (D-34)')
+plan = pl.plan_for_tag(106, MAP_TAGS)
+out, rig, _, _ = run(106, 'first_low', chain_err=sim.pose_T(5.0, 5.0, 25.0))
+check(out['status'] == 'done', 'plate 25 mm LOWER than the chain says: found by the stepped descent')
+check(rig.min_case_clearance > 8.0, '  and the case stayed %.1f mm clear' % rig.min_case_clearance)
+out, rig, _, _ = run(106, 'first_high', chain_err=sim.pose_T(5.0, 5.0, -10.0))
+check(out['status'] == 'done' and rig.min_case_clearance > 8.0,
+      'plate 10 mm HIGHER than the chain says: found, case %.1f mm clear' % rig.min_case_clearance)
+out, rig, _, _ = run(106, 'first_lost', chain_err=sim.pose_T(0.0, 0.0, 45.0))
+zc = rig.to_arm([plan.surface[0][0], plan.surface[0][1], 0.0])[2]
+lowest = min(p[2] for p in rig.lowest_commanded)
+check(out['status'] == 'failed' and 'no surface found' in out['reason'], 'plate 45 mm lower: gives up (%s)' % out.get('reason'))
+check(lowest >= zc - 30.0 - 1e-6 and abs(rig.lowest_commanded[-1][2] - (zc + 100.0)) < 1e-6,
+      '  never below the estimate - 30 mm, and back up to + 100 mm afterwards')
+check(st.TagStore(os.path.join(TMP, 'first_lost'), 106).load_rows(only_done=False) != [], '  the descent readings are kept')
+out, rig, _, _ = run(106, 'first_dead', sensor_dead=True)
+check(out['status'] == 'failed' and rig.n_moves == 0, 'sensor not sending: refused before any move')
+out, rig, _, _ = run(106, 'first_blind', chain_err=sim.pose_T(0.0, 0.0, 0.0), blind=True)
+lowest = min(p[2] for p in rig.lowest_commanded)
+zc = rig.to_arm([plan.surface[0][0], plan.surface[0][1], 0.0])[2]
+check(out['status'] == 'failed' and abs(lowest - (zc - 30.0)) < 1e-6, 'a sensor that never reads: stops at the limit and fails')
+print('     (in that case the case bottom ended %.1f mm from the surface: the residual risk the user accepted)' % rig.min_case_clearance)
+
+# =====================================================================
+section('8. interruption and resume (D-30, D-32)')
+ref, _, _, T = run(107, 'resume_ref')
+part, rig_a, _, _ = run(107, 'resume', cancel_after_reads=300)
+check(part['status'] == 'cancelled' and 0 < len(st.TagStore(os.path.join(TMP, 'resume'), 107).done_steps()) < len(pl.plan_for_tag(107, MAP_TAGS).steps()),
+      'cancelled mid-tag: status cancelled, some steps done')
+other, _, _, _ = run(108, 'resume')                                  # another tag in the same session
+before = open(os.path.join(TMP, 'resume', 'tag108.yaml')).read()
+cont, rig_b, _, _ = run(107, 'resume')
+check(cont['status'] == 'done' and cont['attempt'] == 1 and 'resumed' in cont['note'], 'same base position: continues (%s)' % cont.get('note'))
+check(rig_b.n_reads < rig_a.n_reads + rig_b.n_reads and rig_b.n_reads < 0.6 * ref['n_readings'],
+      'the second pass re-read only what was left (%d of %d readings)' % (rig_b.n_reads, ref['n_readings']))
+d = max(abs(cont['result']['pose'][k] - ref['result']['pose'][k]) for k in ('x_mm', 'y_mm', 'z_mm'))
+check(d < 0.25, 'resumed result equals an uninterrupted run within %.3f mm' % d)
+steps = [x['step'] for x in st.TagStore(os.path.join(TMP, 'resume'), 107).load_rows()]
+check(len(steps) == cont['n_readings'] and len(set(steps)) == len(pl.plan_for_tag(107, MAP_TAGS).steps()),
+      'the half-done step of the first pass is not mixed into the result')
+check(open(os.path.join(TMP, 'resume', 'tag108.yaml')).read() == before and other['status'] == 'done',
+      'the other tag of the session is untouched')
+part, _, _, _ = run(109, 'resume', cancel_after_reads=150)
+moved, rig_c, _, _ = run(109, 'resume', view=dict(fore_mm=3.4, lateral_mm=-0.8, angle_deg=0.05))
+check(moved['status'] == 'done' and moved['attempt'] == 2 and 'started over' in moved['note'],
+      'base moved 2.2 mm (front_cam): that tag starts over (%s)' % moved.get('note'))
+check(os.path.isfile(os.path.join(TMP, 'resume', 'tag109_raw_attempt1.csv')), '  and the earlier readings are kept, not deleted')
+again, _, _, _ = run(107, 'resume')
+check(again['status'] == 'done' and again['attempt'] == 2 and 'measured again' in again['note'],
+      'a finished tag run again in the same session is a new attempt, old raw file kept')
+old = st._read_yaml(os.path.join(TMP, 'resume', 'tag107_attempt1.yaml'))
+check(old is not None and old['status'] == 'done' and old['result']['pose'] == cont['result']['pose'],
+      '  and the earlier RESULT is kept too (tag107_attempt1.yaml)')
+check(st.list_session_tags(os.path.join(TMP, 'resume')) == [107, 108, 109], 'archived files are not listed as tags')
+
+
+class DeafSpotRig(sim.SimRig):
+    """Returns nothing while the tip is over one spot (the chain put a point on a groove or a recess)."""
+    spot = None
+
+    def _sense(self):
+        tip, _ = self._physical()
+        if self.spot is not None and np.hypot(tip[0] - self.spot[0], tip[1] - self.spot[1]) < 5.0:
+            return None, sensor.SIDE_FAR
+        return sim.SimRig._sense(self)
+
+
+plan = pl.plan_for_tag(106, MAP_TAGS)
+T = true_pose(plan.stop)
+rig = DeafSpotRig(T, MODEL, chain_err=sim.pose_T(12.0, -9.0, 6.0, 0.4), noise_mm=0.01)
+rig.spot = rig.to_arm([plan.surface[9][0], plan.surface[9][1], 0.0])[:2]
+out = pr.run_tag(rig, os.path.join(TMP, 'skip'), plan, MODEL)
+rows = st.TagStore(os.path.join(TMP, 'skip'), 106).load_rows()
+sk = [x for x in rows if x['phase'] == 'skipped']
+dp, dyaw, _ = pose_error(out['result'], T) if out['status'] == 'done' else (9, 9, 9)
+check(out['status'] == 'done' and len(sk) == 1 and sk[0]['step'] == 's09' and out['result']['plane']['n_points'] == 15,
+      'a surface point that will not read is skipped and recorded; the tag still completes with 15 points')
+check(dp < 0.15 and dyaw < 0.01, '  pose still %.3f mm, %.4f deg' % (dp, dyaw))
+zs = [x['target'][2] for x in rows if x['step'] == 's09' and x['target']]
+check(max(zs) - min(zs) <= pr.Config.seek_max_plane + pr.Config.hop + 1e-6 and rig.min_case_clearance > 8.0,
+      '  the search there went down %.0f mm at most; case %.1f mm clear' % (pr.Config.seek_max_plane, rig.min_case_clearance))
+rig = DeafSpotRig(T, MODEL, chain_err=sim.pose_T(12.0, -9.0, 6.0, 0.4), noise_mm=0.01)
+rig.spot = rig.to_arm([plan.surface[0][0], plan.surface[0][1], 0.0])[:2]
+out = pr.run_tag(rig, os.path.join(TMP, 'skip0'), plan, MODEL)
+check(out['status'] == 'failed', 'the FIRST point cannot be skipped: the tag fails (%s)' % out.get('reason'))
+bad, rig_d, _, _ = run(110, 'resume', fail_move_after=40)
+check(bad['status'] == 'failed' and 'move' in bad['reason'], 'a refused arm move fails the tag with the reason')
+check(pr.same_view(None, dict(fore_mm=0, lateral_mm=0, angle_deg=0), pr.Config()) is False, 'no front_cam view = cannot resume')
+
+# =====================================================================
+section('9. applied file and the planner table (D-29, D-31, D-33)')
+applied = os.path.join(TMP, 'plate_calib_plate1.yaml')
+res106 = st.TagStore(os.path.join(TMP, 'ideal'), 106).read()['result']
+res119 = st.TagStore(os.path.join(TMP, 'ideal'), 119).read()['result']
+check(st.diff_applied(1, res106, applied) is None, 'a tag not applied yet has no difference to show')
+st.apply_result(1, res106, 'ideal', applied)
+st.apply_result(1, res119, 'ideal', applied)
+data = st.load_applied(1, applied)
+check(sorted(data['tags']) == [106, 119] and data['tags'][106]['session'] == 'ideal' and data['tags'][106]['history'] == [],
+      'two tags applied, each with its session')
+new = yaml.safe_load(yaml.safe_dump(res106))
+new['pose']['x_mm'] += 1.5
+new['pose']['yaw_deg'] += 0.02
+diff = st.diff_applied(1, new, applied)
+check(abs(diff['x_mm'][2] - 1.5) < 1e-6 and abs(diff['yaw_deg'][2] - 0.02) < 1e-6 and diff['y_mm'][2] == 0.0,
+      'the difference is shown before applying')
+keep119 = dict(st.load_applied(1, applied)['tags'][119])
+st.apply_result(1, new, 'second', applied)
+data = st.load_applied(1, applied)
+e = data['tags'][106]
+check(e['session'] == 'second' and abs(e['x_mm'] - new['pose']['x_mm']) < 1e-9 and len(e['history']) == 1
+      and e['history'][0]['session'] == 'ideal' and abs(e['history'][0]['x_mm'] - res106['pose']['x_mm']) < 1e-9,
+      're-calibrated tag: the new value replaces the old, the old one is in its history')
+check(data['tags'][119] == keep119, 'the other tag\'s entry did not change')
+try:
+    st.apply_result(2, res106, 'ideal', os.path.join(TMP, 'plate_calib_plate2.yaml'))
+    check(False, 'a plate-1 tag cannot be applied to plate 2')
+except ValueError:
+    check(True, 'a plate-1 tag cannot be applied to plate 2')
+out_csv, n = st.export_planner_csv(1, applied, os.path.join(TMP, 'planner.csv'))
+with open(out_csv) as f:
+    table = list(csv.DictReader(f))
+check(n == 2 and [x['tag_id'] for x in table] == ['106', '119'] and table[0]['session'] == 'second'
+      and abs(float(table[0]['x_mm']) - new['pose']['x_mm']) < 1e-3 and table[0]['lift_mm'] == '0.0',
+      'planner table: one row per applied tag, with the session it came from')
+check(os.path.isfile(os.path.join(TMP, 'ideal', 'tag106_raw.csv')) and os.path.isfile(os.path.join(TMP, 'resume', 'tag107_raw_attempt1.csv')),
+      'raw files are never overwritten')
+
+shutil.rmtree(TMP, ignore_errors=True)
+print('\n%d ok, %d failed' % (OK[0], FAILED[0]))
+sys.exit(1 if FAILED[0] else 0)

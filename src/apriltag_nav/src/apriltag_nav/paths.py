@@ -153,6 +153,21 @@ def ra_measured_path(run_stem, suffix='_ra_measured.csv', root=None):
     """<root>/<run_stem>/<run_stem><suffix> — the measured CSV (or the
     mark template) of a run, next to that run's frames."""
     return os.path.join(root or RA_MEASURED_DIR, run_stem, run_stem + suffix)
+# Plate manual calibration (apriltag_nav.plate_calib, 2026-12): one folder per
+# session, tag<id>_raw.csv + tag<id>.yaml per tag (versioned records).
+PLATE_CALIB_DIR = os.path.join(LOG_DIR, 'apriltag_nav', 'plate_calib')
+
+
+def plate_calib_applied_path(plate):
+    """The APPLIED per-tag arm base poses of one plate (config, versioned)."""
+    return os.path.join(CONFIG_DIR, 'plate_calib_plate%d.yaml' % int(plate))
+
+
+def plate_calib_planner_csv_path(plate):
+    """The table handed to the path planner, generated from the applied file."""
+    return os.path.join(WS_DIR, 'docs', 'plate_calib_arm_base_poses_plate%d.csv' % int(plate))
+
+
 # tools/merge_ra_dataset.py: one row per frame joining the three above.
 RA_DATASET_DIR = os.path.join(RESULTS_DIR, 'ra_dataset')
 

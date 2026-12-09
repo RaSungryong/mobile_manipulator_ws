@@ -2301,6 +2301,50 @@ Record the *reasoning* and what was *verified*, not a file diff — the diff is 
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
 
+### 2026-12-10 — Plate manual calibration: the offline half implemented (`apriltag_nav/plate_calib/`), nothing on the robot yet
+
+User: implement, in this session, everything that does not need the robot PC; the robot-PC session
+continues from the handover. Dev PC (no ROS), branch `docs/plate-manual-calibration`. Built as pure
+Python (mm / deg, no ROS import), the repo's "logic class + offline check" shape:
+`plate_calib/geometry.py` (plate top as a height field from the CAD numbers), `plan.py` (tag → stop from
+map.yaml zone / y, surface points, groove crossings; reproduces the accepted table for tags 100–125 and
+handles plate 2's zones D / E), `sensor.py` (joints + reading → a point in the arm base frame:
+`spot = tip − raw·beam`, beam 37.1° toward flange −y, planner-URDF FK with NO joint offsets — the planner
+builds paths with the same model), `solve.py` (plane, quadric height map, edges, pose), `store.py` (per-tag
+raw CSV + result YAML under `log/apriltag_nav/plate_calib/<session>/`, the applied file
+`config/plate_calib_plate<N>.yaml`, the planner table `docs/plate_calib_arm_base_poses_plate<N>.csv`),
+`procedure.py` (one tag's sequence against an abstract `Rig`: first point by stepped descent D-34,
+surface points, crossings along the fitted plane, re-read, resume only when front_cam's at-rest view is
+unchanged D-32), `sim.py` (a simulated Rig: plate + numeric IK + oblique sensor, with joint zero errors,
+sag, chain error and noise). `paths.PLATE_CALIB_DIR` + two path helpers; `setup.py` lists the
+sub-package (**`catkin_make` once on the robot PC**). Tools: `tools/check_plate_calib.py`,
+`tools/plate_calib_tool.py` (plan / simulate / show / solve / diff / apply / export).
+
+How an edge is found, because it is the part that will change after the waveform experiment (V-05):
+every reading of a pass is placed where its beam crosses the fitted plate plane, in range or not; "land"
+= in range and within 0.5 mm of a line fitted to that pass's own land readings (a tilted base does not
+trip it); an abrupt end of land → the middle of the two samples around it; a ramp (far wall of a N–S
+groove, the chamfer) → a line fitted to the ramp, intersected with the land line.
+
+Verified offline only: `check_plate_calib.py` **81** (geometry; the plan against the table; the edge
+finder on synthetic passes incl. 1° of leftover tilt; full simulated tags in zones B / C / D / E — pose
+back to 0.15 mm / 0.01° with the chain 15 mm / 0.4° off; lane-end stops with the neighbour's measured
+edge-to-groove distance; first-point cases incl. a dead and a blind sensor; cancel → resume → same result,
+base moved → that tag starts over with the earlier raw file kept, other tags untouched; a surface point
+that will not read is skipped, the first one cannot be; applied file history; planner table), all 26 plate-1 tags run to the end in the simulator (370–510 readings each),
+pyflakes clean. **Nothing ran on the robot and no ROS code exists**: the Rig adapter, the entry point,
+the groove waveform experiment and V-01 … V-08 are the robot-PC session's work —
+`docs/discussions/plate_manual_calibration/HANDOVER.md` §4 (what exists), §5 (what to do, the Rig
+contract). Three things the simulator showed that the design did not say: a measured groove width is
+also a local length-scale check of the arm model (with 0.3–0.5° joint zero errors the E–W width read
+29.6, not 30.0); with such an arm the solved pose is 4.4 mm / 0.11° from the true one while repeat runs
+agree to 0.25 mm (the design's premise, D-01 — to be confirmed on the robot, V-08); and the first four
+surface points in nearest-neighbour order are collinear, so the plane is not used for height prediction
+until the points spread (2nd / 1st singular value ≥ 0.15). Values I chose without asking, listed for the
+user in the handover: surface-point margin 25 → 35 mm (same point counts), an unreadable surface point
+is skipped (tag fails under 6 points), local seek 10 / 4 mm, at most 12 mm of descent per settle, the planner table's name and columns,
+resume tolerance 0.5 mm / 0.05°. Python 3.8 compatibility was written for but NOT run (dev PC is 3.12).
+
 ### 2026-12-08 — `docs/discussions/` started: the plate manual calibration design discussion recorded (docs only)
 
 Session on another PC (Ubuntu 24.04 dev machine, repo cloned from

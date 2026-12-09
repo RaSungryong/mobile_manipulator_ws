@@ -11,7 +11,7 @@
 
 | 폴더 | 주제 | 상태 | 마지막 갱신 |
 |---|---|---|---|
-| [plate_manual_calibration/](plate_manual_calibration/README.md) | 변위센서로 정반을 직접 찍어 태그별 암 베이스 자세와 높이 보정 지도를 구하는 수동 캘리브레이션 | 논의와 설계 완료, 구현 전. 이어서 할 때는 폴더의 HANDOVER.md | 2026-12-10 |
+| [plate_manual_calibration/](plate_manual_calibration/README.md) | 변위센서로 정반을 직접 찍어 태그별 암 베이스 자세와 높이 보정 지도를 구하는 수동 캘리브레이션 | 설계 완료, 계산 / 저장 / 측정 순서 구현 (오프라인 검사). 로봇 연결과 검증 남음. 이어서 할 때는 폴더의 HANDOVER.md | 2026-12-10 |
 
 ## 기록 규칙
 

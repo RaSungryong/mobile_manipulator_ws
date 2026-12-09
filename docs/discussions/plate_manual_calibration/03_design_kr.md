@@ -1,6 +1,6 @@
 # 03. 현재 설계 (항상 최신 상태로 고쳐 쓴다)
 
-최종 갱신 2026-12-08. 초안이다. 정반 CAD 를 받으면 측정점 배치를 구체화한다.
+최종 갱신 2026-12-10. 계산, 저장, 측정 순서는 `src/apriltag_nav/src/apriltag_nav/plate_calib/` 에 구현했다 (로봇 연결 전, 오프라인 검사만). 구현 현황은 [HANDOVER.md](HANDOVER.md) 4절.
 
 ## 산출물
 
@@ -84,7 +84,9 @@
 | 원자료 | `log/apriltag_nav/plate_calib/<세션>/tag<번호>_raw.csv` | 읽을 때마다 한 행: 단계, 목표 위치, 관절각 6개, 센서 값, 시각 |
 | 태그별 결과 | `log/apriltag_nav/plate_calib/<세션>/tag<번호>.yaml` | 자세 6개 값, 높이 지도, 품질 지표, front_cam 정지 관측값(측정 전/후), 진행 상태 |
 | 적용 파일 | `src/apriltag_nav/config/plate_calib_plate<N>.yaml` | 태그별로 확정한 값과 그 값이 나온 세션 이름 |
-| 플래너용 표 | `docs/` 아래 CSV (기존 `robot_base_stop_poses_*.csv` 와 같은 자리) | 위 표 |
+| 플래너용 표 | `docs/plate_calib_arm_base_poses_plate<N>.csv` | 위 표 |
+
+구현: `apriltag_nav/plate_calib/store.py` (2026-12-10). 다시 시작하거나 다시 잰 태그의 이전 파일은 같은 폴더에 `tag<번호>_raw_attempt<n>.csv`, `tag<번호>_attempt<n>.yaml` 로 남는다.
 
 적용 파일로 옮기는 것은 자동으로 하지 않는다. 결과를 보고 사용자가 확정한 태그만 옮긴다.
 
