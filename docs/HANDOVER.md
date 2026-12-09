@@ -215,10 +215,8 @@ everything they listed as open is either done or restated below.
 | `docs/STOP_LAUNCH_kr.md` | systemd service, stopping a hand launch, the frozen-terminal failure |
 | `docs/ROSBRIDGE_kr.md` / `docs/ROBOT_UI_WEB_kr.md` | the two external interfaces: rosbridge JSON on :9090 (Windows `robot_cmd.py`) and the web operator UI on :8080 |
 | `docs/RA_COLLECT_kr.md` | Ra data collection, the one operator guide: methods A / B, options, RESUME, merge (rewritten short 2026-10-07) |
-| `docs/TF_CHAIN_CALIBRATION_STATUS_kr.md` | the calibration chain: frames, every applied value with provenance, error sources, dependency order (as of 09-22 with the 09-28 changes marked) |
 | `docs/FRONT_CAM_POSE_CALIBRATION_kr.md` / `docs/HAND_CAM_INTRINSICS_kr.md` | the two camera calibration procedures |
 | `docs/keyence_scan_chain.md` | Keyence standoff loop record |
-| `docs/lift_arm_base_z_analysis.md` | historical analysis (fixed 2026-09-11); kept for the reasoning |
 | `docs/GUIDE_kr.md` | Korean operator guide — frozen, see the Deferred table in CLAUDE.md |
 | `docs/all_tags_position.csv`, `docs/robot_base_stop_poses_plate1_*.csv` | generated: tag positions / the base stop poses the retarget tool reads |
 | `src/apriltag_nav/config/tf/tf_chain.yaml` (+ npz, `arm_joint_offsets.yaml`) | every fixed transform with design values and provenance |

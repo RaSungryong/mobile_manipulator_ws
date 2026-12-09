@@ -17,6 +17,15 @@ at `~/navifra`, systemd unit `navifra-robot`). It owns `/cmd_vel` + `/odom` plus
 the lift / lighting / battery / Safety-PLC peripherals. Field tuning lives in
 `~/navifra/param.yaml`, not in this workspace.
 
+**Discussions with the user are recorded in `docs/discussions/`** (user rule,
+2026-12-08): one folder per topic — background, an append-only decision log,
+the current design, open items, verified facts — rules and index in
+`docs/discussions/README.md`. Before work on a topic that has a folder there,
+read its `README.md` and `04_open_items_kr.md`; before the session ends,
+update the files for anything discussed or decided. Do not leave such
+agreements only in chat or in memory. Current topic:
+`plate_manual_calibration/` (Keyence-on-plate manual calibration per tag).
+
 **Read `docs/HANDOVER.md` before substantive work** — it is the short
 current-state summary (rewritten 2026-10-06): what is verified on hardware,
 what is still open, and the interim operating rules. This file holds the
@@ -1805,7 +1814,7 @@ clamped to `keyence_max_step_mm` (1.0 mm) per step and cannot close a
 
 `tools/check_lift_compensation.py` (14 checks) pins the sign, that only z
 moves, and the unknown-height policy. See also
-`docs/lift_arm_base_z_analysis.md` and the `scan_height_guard` in
+`docs/lift_arm_base_z_analysis.md` (deleted 2026-12-08, git has it) and the `scan_height_guard` in
 `robot.yaml` — the *guard* is still the thing that stops a joint-mode task
 from scanning at an unexpected height.
 
@@ -2107,7 +2116,7 @@ on top of it** (`transform_world_to_arm`'s `lift_m`, from
 0.995 m at the top of the stroke. The old 343 mm pose-mode error is closed;
 see *The lift no longer breaks `arm_base_z`* above for the direction and
 the unknown-height policy. Joint-mode tasks were never affected.
-`docs/lift_arm_base_z_analysis.md` is the historical analysis (written before
+`docs/lift_arm_base_z_analysis.md` (deleted 2026-12-08, git has it) was the historical analysis (written before
 the fix; its status line says so).
 
 **`T_mb2fc` is the PHYSICAL front_cam since 2026-09-15 — translation
@@ -2291,6 +2300,59 @@ Newest first. **Append an entry for every session that changes this workspace.**
 Record the *reasoning* and what was *verified*, not a file diff — the diff is in
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
+
+### 2026-12-08 — `docs/discussions/` started: the plate manual calibration design discussion recorded (docs only)
+
+Session on another PC (Ubuntu 24.04 dev machine, repo cloned from
+`origin/real`, no ROS, no git-lfs — code / docs editing only), branch
+`docs/plate-manual-calibration`. The user proposed a MANUAL calibration to
+replace the cross-tag chain for the floor-to-plate height problem (the
+plate top is nominally 80 mm above the floor tags, really 60–80 mm
+depending on the stop): after the front_cam align at each tag, the arm
+measures the plate itself with the Keyence. Agreed so far (D-01 … D-15 in
+`docs/discussions/plate_manual_calibration/02_decisions_kr.md`): built on
+REPEATABILITY, not absolute accuracy; trusted = joint angles, the Keyence,
+the plate's flatness — NOT tag pose estimation or the tf chain; plate
+points with the tool orientation fixed → z / roll / pitch and a
+reach-dependent HEIGHT MAP (the arm-base-to-chassis joint flexes with
+reach, user); the plate's grooves crossed with the Keyence (edge midpoints)
+→ yaw / x / y; mould removed, lift 0, once per tag, result used to
+regenerate JOINT paths (the only collision-checked ones). Waiting for the
+plate CAD (groove pitch / width / positions) before a per-tag measurement
+plan; nothing implemented. The user's standing rule from this session is
+in the Overview: discussions go into `docs/discussions/`, kept current.
+No code or config changed; nothing to restart.
+
+Same session, plate CAD received: the user's `POLISHING_SYSTEM_TABLE.stl` (table only, no
+mould) is in `docs/plate_cad/` with `README.md` (shape + dimensions measured from the mesh)
+and `plate_top_view.png`. Top face 5000 (world y) x 2500 (world x) mm; grooves 30 wide x 20
+deep, square section, no chamfer, full length: along y at x = 0, +-300, +-600, along x at
+y = 0, +-1200; the six cross tags sit exactly on the x = +-600 / y = 0, +-1200 intersections.
+Discussion files updated (O-01 resolved; O-06 … O-08, V-05, V-06 added; per-stop groove
+distances in 05). The STL is 46.6 MB; the user decided it goes into git at commit time (plain git — no
+git-lfs on this PC or the robot PC). Plate 2 = same shape (user). Mould size is not measured
+(changes every time). Groove floors (20 mm deep) are out of the Keyence range (user), so a
+groove edge is the in-range / out-of-range transition (D-19).
+Per-tag measurement plan drafted (`06_measurement_plan_kr.md` + generator script + 2 CSVs,
+D-20 … D-23): up to 16 surface points on a flange-reach x azimuth grid, the |x| = 600 groove
+crossed at two places for yaw, one E-W groove (the plate's short edge at the lane-end stops)
+for the along-lane position; ~15 min per stop estimated. **Accepted by the user 2026-12-09
+(D-26)**, with: cross tags removed for the calibration (D-25; their seats are flush, no extra
+machining — user), the laser leans along flange -y = into the plate, so the far wall of an
+N-S groove gives a ramp and its edge is a line fit (D-24), crossings follow the fitted plane
+and judge land / groove against a local land line, not an absolute level (D-28), and the
+front_cam at-rest view is stored with every calibration (D-27) so arrival-to-arrival stop
+error can be compared later (O-12, open). Layout figures `06_plan_layout*.png`. Not
+implemented; nothing verified on the robot.
+
+Same session, docs tidy on the user's word: deleted `docs/lift_arm_base_z_analysis.md`
+(self-marked HISTORICAL, fixed 2026-09-11), `docs/TF_CHAIN_CALIBRATION_STATUS_kr.md`
+(a 2026-09-22 snapshot, superseded by `tf_chain.yaml`'s comments + `FRAMES_kr.md`) and
+`docs/금형 데이터(2026.10.13).xlsx` (referenced by nothing) — git has all three.
+Pointers removed from HANDOVER / FRAMES_kr. NOT changed: the comments and log
+strings that still name the lift analysis in `robot.yaml`, `lift_height.py`,
+`lifter_node.py`, `task_executor.py` (code untouched on a docs branch) and
+`GUIDE_kr.md` (deferred file).
 
 ### 2026-11-16 — Web UI log: "save" button (file on the robot PC) and millisecond timestamps
 

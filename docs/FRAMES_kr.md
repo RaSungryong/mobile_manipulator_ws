@@ -116,4 +116,4 @@ python3 src/apriltag_nav/tools/check_tf_chain_publisher.py   # TF 뷰어의 프�
 python3 src/apriltag_nav/tools/check_tf_chain_yaml.py        # set / use / set --new / check 가 파일을 올바르게 다루는지 (임시 복사본에서)
 ```
 
-관련: `tf_chain.yaml` 헤더(규약 원문), CLAUDE.md "Coordinate Frames" / "Transform Parameters", `docs/TF_CHAIN_CALIBRATION_STATUS_kr.md`, `src/path_tag_locator/docs/CALIBRATION_GUIDE_kr.md`.
+관련: `tf_chain.yaml` 헤더(규약 원문), CLAUDE.md "Coordinate Frames" / "Transform Parameters", `src/path_tag_locator/docs/CALIBRATION_GUIDE_kr.md`.
