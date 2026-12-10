@@ -126,7 +126,8 @@ path_tag_locator:
     max_initial_step_deg:  180.0   # clamp on ONE step of the initial move
     # The initial move is chunked into up to this many clamped steps so
     # the seed is REACHED. With the arm homing before every base move
-    # (home TCP ~(-160, 700, 774) mm) most seeds are 0.9-1.2 m away; a
+    # (home TCP ~(-160, 700, 774) mm then; (-159, 184, 443), rx 134 since
+    # the 2026-12-10 home change) most seeds are 0.9-1.2 m away; a
     # single 0.8 m step left 6/26 plate-1 entries short of the seed on
     # 2026-09-04 ("initial move clamped" -> "tag A not detected").
     max_initial_steps:     4

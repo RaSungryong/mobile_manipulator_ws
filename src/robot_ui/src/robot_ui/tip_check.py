@@ -59,10 +59,30 @@ PLATE_TOP_ABOVE_FLOOR_M = 0.080     # world z=0 (plate top) is 80 mm above the f
 
 # What the controller reports at the home joints: the URDF FLANGE
 # (2026-09-14; tool 1 is not active). Read live from /arm/state at home to
-# decide whether a tip target must be converted to a flange target.
-HOME_FLANGE_MM = (-159.0, 700.0, 774.0)
+# decide whether a tip target must be converted to a flange target. The
+# expected flange position is the URDF FK of robot.yaml `arm_home` — it was
+# a constant (-159, 700, 774) until the home pose changed on 2026-12-10.
 TOOL_FRAME_TOL_MM = 15.0
 HOME_JOINT_TOL_DEG = 3.0
+_HOME_FALLBACK_RAD = [-1.571074, -2.145884, 2.437853, -1.063410, -1.570761, 0.000016]
+
+
+def home_joints_deg():
+    """The arm home joints (deg) from robot.yaml `arm_home.joints_rad`."""
+    home = paths.load_yaml_block('arm_home').get('joints_rad') or _HOME_FALLBACK_RAD
+    return np.degrees(np.asarray(home, dtype=float))
+
+
+def home_flange_T(home_deg=None):
+    """Flange pose at the home joints: 4x4 in the arm frame (m), URDF FK."""
+    from apriltag_nav.arm_fk import ArmChain
+    q = home_joints_deg() if home_deg is None else np.asarray(home_deg, dtype=float)
+    return ArmChain().fk_flange(q)
+
+
+def home_flange_mm(home_deg=None):
+    """Flange position at the home joints, arm frame, mm."""
+    return home_flange_T(home_deg)[:3, 3] * 1000.0
 
 # Safety bounds on the PHYSICAL flange (arm frame): FR10 reach, and the
 # empirical body-clearance line from verify_chain (2026-09-21 collision):
@@ -310,20 +330,19 @@ def _tool_frame_at_home(bridge, tip_offset_mm):
     pose, joints = _arm_pose(bridge)
     if pose is None:
         return None, '/arm/state has no valid pose'
-    home = paths.load_yaml_block('arm_home').get('joints_rad') \
-        or [-1.5708, -1.5708, 1.5708, -1.5708, -1.5708, 0.0]
-    home_deg = np.degrees(np.asarray(home, dtype=float))
+    home_deg = home_joints_deg()
     dj = np.abs(joints - home_deg)
     if np.max(dj) > HOME_JOINT_TOL_DEG:
         return None, f'arm is not at the home joints (max {np.max(dj):.1f} deg off)'
     p = pose[:3]
-    if np.linalg.norm(p - np.asarray(HOME_FLANGE_MM)) < TOOL_FRAME_TOL_MM:
+    flange_home = home_flange_mm(home_deg)
+    if np.linalg.norm(p - flange_home) < TOOL_FRAME_TOL_MM:
         return 'flange', f'controller reports the FLANGE at home {p.round(1).tolist()} mm'
-    tip_home = np.asarray(HOME_FLANGE_MM) + _rot(pose[3:6]) @ np.asarray(tip_offset_mm)
+    tip_home = flange_home + _rot(pose[3:6]) @ np.asarray(tip_offset_mm)
     if np.linalg.norm(p - tip_home) < TOOL_FRAME_TOL_MM:
         return 'tip', f'controller reports the VISION TIP at home {p.round(1).tolist()} mm'
     return None, (f'home TCP {p.round(1).tolist()} is neither the flange '
-                  f'{list(HOME_FLANGE_MM)} nor the tip {tip_home.round(1).tolist()}')
+                  f'{flange_home.round(1).tolist()} nor the tip {tip_home.round(1).tolist()}')
 
 
 # ---------------------------------------------------------------- record

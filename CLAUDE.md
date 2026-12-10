@@ -2301,6 +2301,48 @@ Record the *reasoning* and what was *verified*, not a file diff — the diff is 
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
 
+### 2026-12-10 — Arm home pose changed to the pose the arm was standing in (folded, tool near the base)
+
+User: "지금 현재 매니퓰레이터 관절값을 읽어와서 이 자세를 초기자세로 바꿔줄래". Read off
+`/arm/state` with the arm at rest (three samples equal to 0.0003°, task IDLE, lift 0):
+**J1..J6 = (−90.016, −122.950, 139.679, −60.929, −89.998, 0.001)°** → `robot.yaml
+arm_home.joints_rad` `[-1.571074, -2.145884, 2.437853, -1.063410, -1.570761, 0.000016]`
+(the values as read, not snapped; J1 / J5 / J6 are the old ones within 0.02°, only J2 / J3 /
+J4 changed). Flange (−159, 184, 443) mm in the arm frame, rx 134.2° (tool 45.8° off
+straight-down, leaning back toward the base); vision tip 107 mm above the arm-base plane at
+255 mm from the base axis, hand_cam 96 mm above it and ~5 cm outside the chassis' plate-side
+edge. Before: (−90, −90, 90, −90, −90, 0)°, flange (−159, 700, 774), tool straight down with
+the tip 1.05 m out over the plate side. URDF FK of the new joints equals the controller's
+reported pose to 0.00 mm.
+
+What else had to change: `robot_ui.tip_check` decided the controller's tool frame by comparing
+the pose at home with a CONSTANT (−159, 700, 774) — every tip plugin would have refused
+("neither the flange nor the tip"). It now takes the expected flange from the URDF FK of
+`arm_home` (`home_joints_deg` / `home_flange_T` / `home_flange_mm`; the old home reproduces
+(−159, 700, 774) exactly), and `check_tip_tour.py`'s fake arm does the same. The fallback
+literals in `arm_controller.py` / `test_scan_chain.py` follow the yaml.
+
+What did NOT change, and matters: **the `home` rows of every planner joint file are still the
+old home**, so a joint task runs new home → CSV home row → path → CSV home row → new home
+(two extra MoveJ per group, J2 33° / J3 50° / J4 29°), and `start=`'s straight approach still
+leaves from the CSV home row. Checked offline (URDF FK of joint origins, flange, tip, case end,
+hand_cam; no link volumes): the new ↔ old home transit and a joint-linear MoveJ to the new home
+from 2094 sampled work points of the five joint files never put the flange below the base plane
+inside 0.65 m of reach, and the lowest any of those points gets while over the chassis footprint
+(+5 cm) is **+81 mm above the arm-base plane** (the tip; +107 at rest — to the old home it was
++163 mm worst, +800 typical). So the margin over the deck is what the user's pose itself has,
+~10 cm; whatever stands on the deck higher than that near the arm is not in the model. Not
+checked: pose-mode first moves and the map-calibration seed approach, which now start from a
+different configuration (joint-linear from the new home; largest joint travel 135° vs 97°).
+
+Verified offline: `check_tip_tour` 20, `check_scan_progress` 265, `check_joint_offset_cmd` 37,
+`check_pose_vs_joint` 27, `check_scan_resume` 149, `check_web_ui` 186; `_tool_frame_at_home`
+on the live reading → flange, on the old home → "not at the home joints". **Not run on the
+robot: `arm_node` reads `arm_home` at start, so until `sudo systemctl restart
+mobile-manipulator` "Arm home pose" and every task still drive to the OLD home**; the web
+node needs the same restart for `tip_check`. First home move after the restart with a hand on
+the e-stop.
+
 ### 2026-12-10 — Plate manual calibration: the offline half implemented (`apriltag_nav/plate_calib/`), nothing on the robot yet
 
 User: implement, in this session, everything that does not need the robot PC; the robot-PC session

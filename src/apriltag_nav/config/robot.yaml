@@ -1303,11 +1303,25 @@ arm_calibration:
   world_floor_z_m: -0.080
   tag_z_max_offset_m: 0.05
 
-# Arm home joint angles in radians. This matches the hardcoded fallback in
-# arm_controller.py — j1 = -1.5708, not 0.0. Keep this in sync if either
-# side changes.
+# Arm home joint angles in radians — the SOURCE OF TRUTH for the arm home
+# pose (arm_controller.move_to_home, robot_ui.tip_check's "at home" test).
+# The fallback literals in arm_controller.py / tip_check.py /
+# tools/test_scan_chain.py hold the same values; keep them in sync.
+#
+# 2026-12-10 (user): the pose the arm stood in was read off /arm/state and
+# made the home — J1..J6 = (-90.016, -122.950, 139.679, -60.929, -89.998,
+# 0.001) deg, a FOLDED pose: flange (-159, 184, 443) mm in the arm frame,
+# rx 134.2 deg (tool 45.8 deg off straight-down, leaning back toward the
+# base), vision tip 107 mm above the arm-base plane at 255 mm from the base
+# axis. Only J2 / J3 / J4 differ from the previous home.
+# Before: [-1.5708, -1.5708, 1.5708, -1.5708, -1.5708, 0.0] = (-90, -90, 90,
+# -90, -90, 0) deg, flange (-159, 700, 774) mm, tool straight down, the tool
+# ~1.05 m out to the plate side. ⚠️ That previous home is still the `home`
+# ROW of every planner joint file in task/csv (and the pose the planner
+# assumes a group starts / ends in), so a joint task now runs
+# new home -> CSV home row -> path -> CSV home row -> new home.
 arm_home:
-  joints_rad: [-1.5708, -1.5708, 1.5708, -1.5708, -1.5708, 0.0]
+  joints_rad: [-1.571074, -2.145884, 2.437853, -1.063410, -1.570761, 0.000016]
 
 # Keyence DL-EN1 displacement sensor closed-loop tuning
 keyence:

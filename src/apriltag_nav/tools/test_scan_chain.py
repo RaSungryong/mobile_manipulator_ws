@@ -521,8 +521,8 @@ def confirm_motion(args, joints_deg):
     from apriltag_nav.paths import load_yaml_block
 
     home = load_yaml_block('arm_home').get('joints_rad',
-                                           [-1.5708, -1.5708, 1.5708,
-                                            -1.5708, -1.5708, 0.0])
+                                           [-1.571074, -2.145884, 2.437853,
+                                            -1.063410, -1.570761, 0.000016])
     home_deg = [h * 57.29578 for h in home]
     current = _read_current_joints()
 

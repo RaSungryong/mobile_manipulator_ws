@@ -167,7 +167,7 @@ class ArmController:
         # Source of truth is config/robot.yaml `arm_home.joints_rad`.
         # Hardcoded list remains as fallback for standalone use.
         _home_cfg = load_yaml_block('arm_home')
-        _home_default = [-1.5708, -1.5708, 1.5708, -1.5708, -1.5708, 0.0]
+        _home_default = [-1.571074, -2.145884, 2.437853, -1.063410, -1.570761, 0.000016]
         self.home_joint_positions = list(
             _home_cfg.get('joints_rad', _home_default)
         )

@@ -43,8 +43,13 @@ def check(cond, what):
         print(f'  FAIL {what}')
 
 
-HOME_DEG = [-90.0, -90.0, 90.0, -90.0, -90.0, 0.0]
-HOME_TCP = [-159.0, 700.0, 774.0, 180.0, 0.0, 0.0]
+# The fake arm's home = robot.yaml `arm_home` and its URDF flange pose, the
+# same pair tip_check tests the live arm against (a literal here went stale
+# when the home pose changed on 2026-12-10).
+HOME_DEG = TC.home_joints_deg().tolist()
+_HOME_T = TC.home_flange_T(HOME_DEG)
+_r = TC.R.from_matrix(_HOME_T[:3, :3]) if hasattr(TC.R, 'from_matrix') else TC.R.from_dcm(_HOME_T[:3, :3])
+HOME_TCP = (_HOME_T[:3, 3] * 1000.0).tolist() + _r.as_euler('xyz', degrees=True).tolist()
 
 
 class FakeBridge:
