@@ -203,6 +203,34 @@ class MobileController:
         self.pivot_reseat_enabled = bool(self.cfg['robot'].get('pivot_reseat_enabled', True))
         self.pivot_reseat_tol_m = float(self.cfg['robot'].get('pivot_reseat_tol_m', 0.01))
         self._reseat_active = False
+        # ---- blind recovery (2026-12-10, user) ------------------------------
+        # A command interrupted INSIDE a straight hop (a new TASK / GOTO, a
+        # STOP, an e-stop) can leave the base between two tags with neither
+        # in front_cam's view — the first half of every 0.40 m hop. The next
+        # command then had no start tag: it fell back to last_known_tag,
+        # waited align_timeout_s for a tag that could not appear and failed
+        # (2026-11-11 21:47). Now move_to_tag first brings the base back
+        # onto a tag: go_to_next_tag records the hop it is driving
+        # (_hop_ctx: both tags, where the start tag sat, odom at the launch),
+        # so the odom displacement since then says where both tags are; the
+        # one on the NEW destination's side is driven onto its stop column
+        # with the ordinary arrival algorithm (odom only until the tag is in
+        # view, then the tag decides the stop) and aligned, and the route is
+        # planned from there. Bounds: straight 'move' hops only (a pivot
+        # leaves no context), the base still on the hop's line
+        # (max_lateral_m / max_yaw_deg from the launch), at most the hop's
+        # own length + max_extra_m, and the drive ends max overrun_m past
+        # the estimate if the tag has not appeared. Anything outside them
+        # fails the command with the reason instead of moving.
+        rec_cfg = self.cfg['robot'].get('blind_recovery', {}) or {}
+        self.recover_enabled = bool(rec_cfg.get('enabled', False))
+        self.recover_overrun_m = float(rec_cfg.get('overrun_m', 0.10))
+        self.recover_max_extra_m = float(rec_cfg.get('max_extra_m', 0.20))
+        self.recover_max_lateral_m = float(rec_cfg.get('max_lateral_m', 0.05))
+        self.recover_max_yaw_deg = float(rec_cfg.get('max_yaw_deg', 10.0))
+        self.recover_settle_s = float(rec_cfg.get('settle_s', 0.6))
+        self._hop_ctx = None        # the straight hop being driven / interrupted
+        self._hop_fore_prev = 0.0   # start tag's fore-aft at the last hop launch
         # ---- via tags (2026-11-11, user: every-tag stop + align is too slow) ----
         # A VIA tag is an intermediate tag of a route that the base merely
         # passes: the hop into it and the hop out of it are both 'move'
@@ -2030,6 +2058,7 @@ class MobileController:
         else:
             fore_prev = float(self._arrival_fore_m)
             src = 'remembered'
+        self._hop_fore_prev = fore_prev      # for the blind-recovery context
         fore_target = self._stop_target_fore_m(direction, target_id)
         corr = sign * (fore_prev - fore_target)
         dist = edge_dist + corr
@@ -2157,6 +2186,8 @@ class MobileController:
                 return False
 
         if action_type == 'pivot':
+            # A pivot is not a hop the blind recovery can resume.
+            self._hop_ctx = None
             # The tag the base turns ON has to be exactly on the FWD
             # column first (user rule 2026-10-06) — see _reseat_before_pivot.
             if not self._reseat_before_pivot(current_id):
@@ -2195,6 +2226,15 @@ class MobileController:
             total_distance = self._odom_distance_for_hop(
                 math.hypot(dx, dy), direction, current_id, target_id)
 
+            # What a later command needs to find its way back onto a tag if
+            # this hop is interrupted between the two (see __init__, blind
+            # recovery): kept when the drive fails, dropped when it arrives.
+            self._hop_ctx = {
+                'start': current_id, 'target': target_id, 'direction': direction,
+                'edge': math.hypot(dx, dy), 'fore_start': float(self._hop_fore_prev),
+                'odom_x': float(self.odom_x), 'odom_y': float(self.odom_y),
+                'theta': float(self.current_theta)}
+
             ok = self.execute_pure_pursuit(
                 target_id=target_id,
                 direction=direction,
@@ -2205,6 +2245,7 @@ class MobileController:
 
             if not ok:
                 return False
+            self._hop_ctx = None
 
             # A VIA tag (2026-11-11) whose stop read a square heading is not
             # aligned: nothing is done at it, the next hop steers on it for
@@ -2333,6 +2374,116 @@ class MobileController:
         return self.align_to_tag(tag_id)
 
         
+    def _recovery_tag_toward(self, start_id, target_id, dest_id):
+        """Which end of the interrupted hop start_id -> target_id lies on the
+        way to `dest_id`: the hop's target when the route from its start
+        passes through it (or it is the destination), else the hop's start."""
+        if dest_id == target_id:
+            return target_id
+        if dest_id == start_id:
+            return start_id
+        path = self.map_mgr.find_path(start_id, dest_id)
+        if path and len(path) >= 2 and path[1] == target_id:
+            return target_id
+        return start_id
+
+    def _recover_from_blind_stop(self, dest_id):
+        """No tag in view at the start of a command: bring the base back
+        onto a tag of the straight hop that was interrupted (see __init__,
+        blind recovery). Returns (status, value):
+          ('ok', tag_id)    the base stands on tag_id (in view; aligned when
+                            it had to be driven to) — plan the route from it
+          ('none', why)     not applicable — the caller falls back to
+                            last_known_tag exactly as before
+          ('failed', why)   applicable but refused, or the drive / align
+                            failed — the command fails with this reason."""
+        if not self.recover_enabled:
+            return 'none', 'blind recovery is disabled'
+        ctx = self._hop_ctx
+        if not ctx:
+            return 'none', 'no interrupted straight hop on record'
+
+        # Decide at rest: the stop that interrupted the hop may be only a
+        # moment old, and a tag may still roll into view.
+        self.stop()
+        rate = rospy.Rate(20)
+        for _ in range(max(1, int(round(self.recover_settle_s * 20)))):
+            if self.stop_requested or rospy.is_shutdown():
+                return 'failed', 'cancelled'
+            rate.sleep()
+        seen = self.get_current_tag_id()
+        if seen is not None:
+            rospy.loginfo("[Recover] tag %s came into view at rest — starting from it", seen)
+            return 'ok', seen
+
+        a_id, b_id = ctx['start'], ctx['target']
+        if self.odom_stamp is None or \
+                (rospy.Time.now() - self.odom_stamp).to_sec() > self.live_pose_odom_max_age_s:
+            return 'failed', (f'no tag in view between {a_id} and {b_id}, and /odom is '
+                              f'stale — cannot tell where the base is')
+
+        # Where the base is on the hop's line, from the odom displacement
+        # since the launch, in the launch's own body frame: `along` is the
+        # lens' travel (+ = body forward), `lat` what it left the line by.
+        dxo = float(self.odom_x) - ctx['odom_x']
+        dyo = float(self.odom_y) - ctx['odom_y']
+        c0, s0 = math.cos(ctx['theta']), math.sin(ctx['theta'])
+        along = dxo * c0 + dyo * s0
+        lat = -dxo * s0 + dyo * c0
+        dyaw = math.degrees((float(self.current_theta) - ctx['theta'] + math.pi)
+                            % (2.0 * math.pi) - math.pi)
+        where = (f'interrupted hop {a_id} -> {b_id} ({ctx["direction"]}), base {along:+.3f} m '
+                 f'along it, {lat * 1000.0:+.0f} mm beside it, heading {dyaw:+.1f} deg off')
+        if abs(lat) > self.recover_max_lateral_m or abs(dyaw) > self.recover_max_yaw_deg:
+            return 'failed', (f'no tag in view and the base is off the hop line ({where}; '
+                              f'limits {self.recover_max_lateral_m * 1000.0:.0f} mm / '
+                              f'{self.recover_max_yaw_deg:.0f} deg) — move it onto a tag by hand')
+
+        tag_id = self._recovery_tag_toward(a_id, b_id, dest_id)
+        if self._is_temp_missing_tag(tag_id):
+            return 'none', f'tag {tag_id} is temporarily virtual'
+        sign = -1.0 if 'backward' in ctx['direction'] else 1.0
+        # fore-aft of the chosen tag now (+ = ahead of the lens)
+        fore = ctx['fore_start'] - along
+        if tag_id == b_id:
+            fore += sign * ctx['edge']
+        # Onto the stop column of whichever direction reaches it: a tag
+        # ahead of the FWD column is a forward arrival, one behind it a
+        # reverse arrival (REV column; the crosshair for a 500-series tag).
+        col_fwd = self._stop_target_fore_m('forward', tag_id)
+        col_rev = self._stop_target_fore_m('backward', tag_id)
+        if fore >= col_fwd:
+            direction, dist = 'forward', fore - col_fwd
+        else:
+            direction, dist = 'backward', col_rev - fore
+        limit = ctx['edge'] + self.recover_max_extra_m
+        if dist > limit:
+            return 'failed', (f'no tag in view and tag {tag_id} is {dist:.2f} m away by odom '
+                              f'({where}) — more than the hop + {self.recover_max_extra_m:.2f} m; '
+                              f'move the base onto a tag by hand')
+        dist = max(dist, 0.05)
+        rospy.logwarn("[Recover] no tag in view: %s. Destination %s lies on tag %s's side: "
+                      "driving %s %.3f m onto it (tag expected %+.3f m from the lens; "
+                      "gives up %.2f m past that)", where, dest_id, tag_id, direction, dist,
+                      fore, self.recover_overrun_m)
+        ok = self.execute_pure_pursuit(target_id=tag_id, direction=direction,
+                                       total_distance=dist, start_id=None,
+                                       max_overrun_m=self.recover_overrun_m)
+        if not ok:
+            if self.stop_requested:
+                return 'failed', 'cancelled'
+            return 'failed', (f'blind recovery: tag {tag_id} was not reached driving {direction} '
+                              f'{dist:.2f} m from between {a_id} and {b_id} — move the base '
+                              f'onto a tag by hand')
+        if not self._align_on_tag(tag_id, 'after the blind recovery'):
+            if self.stop_requested:
+                return 'failed', 'cancelled'
+            return 'failed', f'blind recovery: align on tag {tag_id} failed'
+        self._hop_ctx = None
+        self.last_known_tag = tag_id
+        rospy.loginfo("[Recover] base is back on tag %s", tag_id)
+        return 'ok', tag_id
+
     def move_to_tag(self, target_id):
         """
         Move robot to target tag using MapManager.find_path(),
@@ -2358,6 +2509,23 @@ class MobileController:
 
         start_id = self.get_current_tag_id()
 
+        # No tag in view: if a straight hop was interrupted, drive back onto
+        # the tag of that hop that lies toward the new destination first
+        # (blind recovery, 2026-12-10 — see __init__).
+        recovered = False
+        if start_id is None:
+            status, val = self._recover_from_blind_stop(target_id)
+            if status == 'ok':
+                start_id, recovered = val, True
+            elif status == 'failed':
+                if not self.stop_requested:
+                    self.last_refusal_reason = val
+                rospy.logerr(f"[Robot] move_to_tag {target_id} failed — {val}")
+                self.stop()
+                return False
+            else:
+                rospy.loginfo(f"[Recover] not used: {val}")
+
         if start_id is None:
             start_id = self.last_known_tag
             if start_id is not None:
@@ -2370,6 +2538,12 @@ class MobileController:
             return False
 
         if start_id == target_id:
+            # A recovery that reversed onto the destination itself ends like
+            # any reverse-ending command: tag on the FWD column first.
+            if recovered and self.reseat_at_command_end and \
+                    not self._reseat_to_forward_column(target_id, 'at the end of the command'):
+                rospy.logerr(f"[Robot] move_to_tag: re-seat on {target_id} failed")
+                return False
             rospy.loginfo(f"[Robot] Already at target tag {target_id}")
             self.last_known_tag = target_id
             self.publish_robot_pose(target_id)
@@ -2946,7 +3120,7 @@ class MobileController:
         return min(target, self._fa_v0) if self._fa_v0 > 0 else target
 
     def execute_pure_pursuit(self, target_id, direction, total_distance=1.0,
-                             start_id=None, via=False):
+                             start_id=None, via=False, max_overrun_m=None):
         """
         Moves towards target_id using Pure Pursuit logic.
         Speed is controlled purely by distance (odom-based), not tag detection.
@@ -2957,6 +3131,11 @@ class MobileController:
         pivot while the base is within via_aim_skip_offset_m of the tag's
         line — and what the stop read is left in self._via_arrival for
         go_to_next_tag's align-skip decision.
+
+        `max_overrun_m` (2026-12-10, blind recovery): the drive ends, as a
+        failure, once the base is that far past `total_distance` with the
+        target tag still not in view. None = the old behaviour (crawl at
+        the floor speed until the watchdog).
         """
 
         
@@ -3026,6 +3205,15 @@ class MobileController:
             # Calculate distance traveled using odometry
             traveled_dist = math.hypot(self.odom_x - start_odom_x, self.odom_y - start_odom_y)
             remaining_dist = max(0.0, total_distance - traveled_dist)
+
+            if (max_overrun_m is not None and target_id not in self.detected_tags
+                    and traveled_dist > total_distance + max_overrun_m):
+                self.stop()
+                rospy.logerr(
+                    "[Navigation] tag %s not in view %.3f m past the expected %.3f m "
+                    "(overrun limit %.2f m) — stopping", target_id,
+                    traveled_dist - total_distance, total_distance, max_overrun_m)
+                return False
 
             # ===== VELOCITY PROFILE (distance-based) =====
             # Acceleration phase: ramp up in first accel_dist

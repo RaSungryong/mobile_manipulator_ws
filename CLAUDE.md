@@ -838,7 +838,17 @@ repeated there, but a command may begin on a tag the base was pushed
 onto by hand or be resuming after an e-stop with nothing squared up.
 Consequence: the start tag must be in view at rest — a base parked off
 its tag fails the command on `align_timeout_s` instead of driving blind
-from `last_known_tag`. **Forward / reverse arrivals use `steer_mode:
+from `last_known_tag`. **One exception since 2026-12-10, BLIND RECOVERY
+(`robot.yaml blind_recovery`, NOT YET DRIVEN): when a straight hop was
+interrupted between its two tags (new TASK / GOTO, STOP, e-stop — about
+the first half of every 0.40 m hop has no tag in view), the next command
+first drives the base back onto the tag of that hop that lies toward the
+NEW destination (hop context + odom since its launch for the distance,
+the ordinary arrival + align for the stop; bounded by the hop length +
+0.20 m, 0.10 m of overrun, 50 mm / 10° off the hop line), then plans
+from there. A pivot, a `mobile_node` restart or `enabled: false` leave
+the old behaviour. `tools/check_blind_recovery.py` (20); Work Log
+2026-12-10.** **Forward / reverse arrivals use `steer_mode:
 aim_and_drive` since 2026-09-08 (evening)**: at the first sight of the
 target tag the base stops, measures the tag at rest, pivots so its
 CENTRE points at the stop pose on the tag's line (capped by the plate
@@ -2300,6 +2310,60 @@ Newest first. **Append an entry for every session that changes this workspace.**
 Record the *reasoning* and what was *verified*, not a file diff — the diff is in
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
+
+### 2026-12-10 — Blind recovery: a command that starts between two tags drives back onto the one toward its destination — not yet driven
+
+User asked whether a GOTO 105 arriving during GOTO 108 → 112 drops the old move and goes
+straight to 105. Read from the code and the logs: the preempt half always works (pending task,
+`/mobile/cancel`, zero command, the old command is abandoned — 2026-10-07 13:16 `Path: [119,
+118]` half a second after the preempt), but `move_to_tag` needs a tag IN VIEW to start from,
+and for about the first half of every 0.40 m hop there is none (start tag behind the bumper
+after a few cm, next tag ~0.2 m before its stop). Then it fell back to `last_known_tag`, waited
+`align_timeout_s` on a tag that could not appear and failed — 2026-11-11 21:47 (`tag 106 not
+visible, waiting`; the operator stopped it and jogged −3 cm by hand). With via tags passed
+without stopping (108 → 112 passes three) that window is hit often. User: recover
+automatically, and of the two rules offered ("nearest tag" / "the tag on the new destination's
+side") the second — no detour away from where the command is going.
+
+Built in `MobileController` (standing text in *Mobile base split*, config comment in
+robot.yaml): `go_to_next_tag` records the straight hop it drives (`_hop_ctx`: both tags,
+direction, edge length, the start tag's fore-aft at the launch, odom pose at the launch;
+dropped on arrival, cleared by a pivot); `_recover_from_blind_stop(dest)` — called by
+`move_to_tag` only when no tag is in view — waits `settle_s` at rest (a tag that rolled into
+view is simply used), projects the odom displacement since the launch onto the launch's body
+axes (`along`, `lat`, yaw change), picks the hop's target when the route from its start to the
+destination passes through it, else its start (`_recovery_tag_toward`), places that tag
+relative to the lens, and drives it onto the stop column of whichever direction reaches it
+(ahead of the FWD column → forward arrival; behind → reverse arrival, REV column / crosshair
+for 500-series) with `execute_pure_pursuit` + the align; the route is then planned from that
+tag (the first-hop align runs again, ~1 s). `execute_pure_pursuit(max_overrun_m=)` is new: the
+drive ends as a failure once it is that far past its distance with the tag still not in view —
+without it a blind drive crawls on to the watchdog. A recovery that reverses onto the
+destination itself gets the end-of-command re-seat. Refusals (base > 50 mm / 10° off the hop
+line by odom, tag further than the hop + 0.20 m, stale `/odom`, tag not found) fail the command
+at once with the reason in `/mobile/state`'s result (`navigation to tag N refused: …`); a
+cancel during the recovery is a cancel, and the hop stays on record for the next command. No
+hop on record (pivot, node restart, base moved there by hand from a tag) or `enabled: false` =
+the old behaviour, bit for bit. Decided without asking: the recovery drive uses the normal hop
+speed law (≤ 0.03 m/s inside the last 0.28 m, so all of a typical 0.1–0.37 m recovery), and it
+also applies after STOP / an e-stop, not only after a preempt.
+
+Verified offline only: new `tools/check_blind_recovery.py` **20** (forward hop cut 0.12 m past
+102: GOTO 101 → backward 0.277 m onto 102, never further from the destination, then 102 → 101
+ending within 5 mm / 0.25°; GOTO 106 → forward 0.284 m onto 103 and on; GOTO 102 → backward
+onto it + re-seat; reverse hop cut between 104 and 103, both ways; a tag in view → nothing
+new; tag physically missing → stops 0.106 m past the estimate and fails with the reason; 80 mm
+beside the line / tag too far → refused with nothing driven; preempt during the recovery, and
+the next command recovering from there; disabled → the 20 s fallback as before; no hop on
+record; a normal lane leaves nothing behind), `check_nav_sequencing` 20, `check_via_tags` 38,
+`check_front_cam_guard` 31, `check_robot_pose_live` 30, `check_robot_pose_heading` 20,
+`check_calibrated_tag_z_yaw` 42, `check_charging_manager` 37, pyflakes clean. **Not driven;
+`mobile_node` restart required** (`sudo systemctl restart mobile-manipulator`). First test with
+a hand on the e-stop: GOTO along a lane, a second GOTO back the way it came while the overlay
+shows no tag; expect `[Recover] no tag in view: interrupted hop A -> B …: driving backward
+0.2x m onto it`, the tag appearing a few cm before the stop, an align, then the normal route.
+Not covered by the plant: odom slip on the real floor (small moves under-execute by up to
+45 % — the overrun limit is what bounds that), and an interruption inside the aim pivot.
 
 ### 2026-12-10 — Arm home pose changed to the pose the arm was standing in (folded, tool near the base)
 

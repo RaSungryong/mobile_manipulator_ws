@@ -314,6 +314,36 @@ robot:
   # 10 cm undock, a hand push, an e-stop mid-hop).
   pivot_reseat_enabled: true
   pivot_reseat_tol_m: 0.01
+  # BLIND RECOVERY (2026-12-10, user). A command interrupted inside a
+  # straight hop — a new TASK / GOTO, STOP, an e-stop — can leave the base
+  # between two tags with neither in front_cam's view (about the first half
+  # of every 0.40 m hop: the start tag goes behind the bumper within a few
+  # cm, the next one appears ~0.2 m before its stop). The next command then
+  # had no start tag, waited align_timeout_s on last_known_tag and failed
+  # (2026-11-11 21:47). Now it first drives the base back onto a tag of the
+  # interrupted hop — the one on the NEW destination's side (user's choice:
+  # no detour away from where the command is going) — using the hop's two
+  # tags and the odom displacement since its launch for the distance, the
+  # ordinary arrival algorithm for the stop (odom only until the tag is in
+  # view) and an align, then plans the route from that tag.
+  # This relaxes the 2026-09-08 "no driving from a tag that is not in view"
+  # rule for exactly this case, inside these bounds:
+  #   straight 'move' hops only — a pivot leaves nothing to resume;
+  #   max_lateral_m / max_yaw_deg — the base must still be on the hop's
+  #       line (odom since the launch), else the command fails with the reason;
+  #   max_extra_m — the tag may be at most the hop's own length + this away;
+  #   overrun_m — the drive stops this far past the estimate when the tag
+  #       has not come into view (no crawling on to the watchdog).
+  # A mobile_node restart forgets the hop: then, and with enabled false, a
+  # command with no tag in view behaves as before.
+  # tools/check_blind_recovery.py.
+  blind_recovery:
+    enabled: true
+    overrun_m: 0.10
+    max_extra_m: 0.20
+    max_lateral_m: 0.05
+    max_yaw_deg: 10.0
+    settle_s: 0.6
   aim_max_deg: 9.0
   aim_min_deg: 0.3               # smaller aims are skipped (< 1 mm over 0.18 m)
   aim_min_horizon_m: 0.08        # no aim when the tag first appears closer than this
