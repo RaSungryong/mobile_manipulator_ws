@@ -25,6 +25,17 @@ read its `README.md` and `04_open_items_kr.md`; before the session ends,
 update the files for anything discussed or decided. Do not leave such
 agreements only in chat or in memory. Current topic:
 `plate_manual_calibration/` (Keyence-on-plate manual calibration per tag).
+**KTL certification test (user, 2026-12-10):** the mobile platform must show
+position repeatability ≤ 10 mm, localization error ≤ 10 mm and a top speed
+of 1 m/s on a KTL test report. Plan, evaluation method, readiness and open
+items are in `docs/ktl_mobilerobot_test/` (the user chose that location; same
+record rules as `docs/discussions/`) — read its `README.md` and
+`04_open_items_kr.md` before related work. The evaluation methods are the
+user's (`05_decisions_kr.md`: all three measured by the robot's own
+sensors) and the three Scripts-tab plugins `ktl_repeatability` /
+`ktl_localization` / `ktl_speed_test` implement them
+(`06_run_procedure_kr.md`); the speed run is a test-only motion inside
+`mobile_node` (`apriltag_nav/speed_test.py`, `robot.yaml speed_test`).
 
 **Read `docs/HANDOVER.md` before substantive work** — it is the short
 current-state summary (rewritten 2026-10-06): what is verified on hardware,
@@ -184,6 +195,10 @@ keeping was deleted (see the Work Log entry).
 <ws>/log/apriltag_nav/nav_log/<day>/<ts>_<cmd>.yaml mobile_controller alignment_result_dir
 <ws>/log/apriltag_nav/calib_pair_20260915_a/        the 2026-09-15 front_cam tilt-fit snapshots
 <ws>/log/apriltag_nav/tip_check/<session>/         robot_ui tip-tour records (frames in results/tip_check)
+<ws>/log/apriltag_nav/ktl_test/<ts>_<item>/         KTL test records (2026-12-10): runs.csv + summary.{csv,yaml}
+                                                    per repeatability / localization session; speed/ =
+                                                    speed_runs.csv (one row per run, cumulative — the speed
+                                                    ladder reads it) + one time-series CSV per run
 <ws>/src/apriltag_nav/task/csv/task_csv_backup/<date>_*/  planner originals of the CURRENT task/csv set, with
                                                     records (user moved it here from log/apriltag_nav/ on
                                                     2026-10-06 evening; the 09-29/30 backups were deleted — git has them)
@@ -626,7 +641,7 @@ owner node per device, other nodes reach it over topics/services.
 | Node | Owns | Interface |
 |------|------|-----------|
 | `task_executor.py` | orchestration, STATUS lamp, e-stop, battery. **Owns no device** | `/task_command` |
-| `mobile_node.py` | mobile base (**sole publisher** of `/cmd_vel` and `/robot_pose`) | `/mobile/goto_tag`, `/mobile/move_cmd` (manual distance / angle, JSON), `/mobile/{stop,cancel,clear_stop}` (srv), `/mobile/state`; **`/robot_pose`** (2026-09-28): `flag` True = the at-rest ARRIVAL pose, once per tag arrival (what pose-mode IK uses); `flag` False = the LIVE estimate at 10 Hz (`robot.robot_pose_live`) — from the map tag in front_cam while one is in view, else the last tag-based pose carried forward on `/odom`; not latched, `id` = the anchoring tag |
+| `mobile_node.py` | mobile base (**sole publisher** of `/cmd_vel` and `/robot_pose`) | `/mobile/goto_tag`, `/mobile/move_cmd` (manual distance / angle, JSON; **`{"type": "speed_test", "speed", "accel", "decel", "max_distance_m"}`** since 2026-12-10 = the KTL top-speed run: straight, accelerates until the MEASURED speed (odom distance / time) reaches `speed`, decelerates, stops — test only, own limits in `robot.yaml speed_test`, refused beside a task or under an e-stop, `result.speed_test` carries the numbers; `apriltag_nav/speed_test.py`), `/mobile/{stop,cancel,clear_stop}` (srv), `/mobile/state`; **`/robot_pose`** (2026-09-28): `flag` True = the at-rest ARRIVAL pose, once per tag arrival (what pose-mode IK uses); `flag` False = the LIVE estimate at 10 Hz (`robot.robot_pose_live`) — from the map tag in front_cam while one is in view, else the last tag-based pose carried forward on `/odom`; not latched, `id` = the anchoring tag |
 | `arm_node.py` | Fairino FR10v6 arm | `/arm/scan_command`, `/arm/cancel`, `/arm/move_home` (srv), **`/arm/move_cart` takes `"physical": true`** (2026-09-28: an ABSOLUTE target, the joint zero offsets pre-applied on the command side — while `~apply_joint_offsets_cmd` is true, which the launch sets since 2026-09-28 evening, **xy + rotation only, the commanded arm-frame z kept** (`~joint_offsets_cmd_skip_z` true); `_exec_pose` corrects every world point the same way; see the 2026-09-28 (night, tip tour) Work Log for why), **`/arm/ra_model`** (String `auto` \| `flat` \| `curved`, 2026-11-13: which Ra model scores the frames — the split scan model, `ra_flat_only` or `ra_curved_only`; latched `/arm/ra_model_state`), **`/arm/reset_error`** (srv, 2026-09-28: clear a latched controller error — joint limit / collision stop — without moving); `/arm/state` (10 Hz, pose kept live through a scan; **since 2026-10-06 `link_iface` / `link_up` / `link_down_count` = the carrier of the NIC that routes to the controller, read from sysfs, and `rpc_stalled` / `rpc_stall_count` / `rpc_last_stall` = every SDK call timed through `arm_link_watch.TimedRPC`, warning at `~rpc_stall_warn_s` 2 s — the arm Ethernet link flaps 5–23 times a day and each drop froze a scan 12–15 s inside a blocking RPC with no log line; robot_ui's ARM chip reads `LINK DOWN` / `RPC STALL`**), `/arm/scan_progress` (JSON per point: start / move / done / result / failed / finished — `done` when the frames are captured, `result` when the background inference has the Ra) ; **`/arm/standoff`** (JSON `{target_mm}`, optional — run the Keyence standoff loop from the current pose, completion via `motion_seq`) and **`/arm/standoff_state`** (per Keyence reading: raw, perpendicular, standoff mm, error vs target, out-of-range side) — robot_ui's distance-sensor assist, 2026-09-15; **`/arm/move_joint`** (JSON `{joints:[j1..j6 deg]}`, one MoveJ) and **`/arm/jog_joint`** (JSON `{joint:'j3'|3, delta}`, one joint by `delta` deg, bounded by `~jog_max_step`) — robot_ui's joint control, 2026-09-21, same busy / `motion_seq` rules as `move_cart` / `jog_cmd`, no reach or collision check; **`/arm/collect_mode`** (Bool) and **`/arm/scan_continue`** (JSON `{ra}` / `{readings:[..], note}` / `{skip:true}`) + latched **`/arm/collect_state`** + **`/arm/collect_config`** (JSON mode / batch_size / retreat / dwell) — the Ra DATA COLLECTION mode, 2026-10-06: `pause` (method A) stops after every `batch_size` scanned points with the tool retreated 80 mm along its z until the operator sends each point's hand-measured Ra (robot_ui Task tab lists the batch with every earlier point's offset from the tip, any LAN browser), recorded in `results/scan_images/<run>/<run>_ra_measured.csv`; `mark` (method B, redone 2026-10-07) captures as usual, stops at every scanned point at the standoff with a running number to write beside the case — the number goes into `_ra_measured.csv` right there as a PENDING row (Ra blank; same evening) — and after the GROUP's last point retreats once for the whole group's Ra entry, which REPLACES the pending rows in place (`mark_no` filled, numbers continuing across groups and a RESUME; an interrupted group's captured points are not re-shot, see RESUME); until 2026-10-07 it captured nothing and wrote `<run>_mark_template.csv`; `scan_progress` gains `wait` / `resume`; **a frameless scanned point is `failed` and `~capture_fail_abort` (2) consecutive ones abort the scan with `/scan_finished` False (2026-10-13, camera-lifecycle section)**; **`/arm/collect_save`** (JSON `{points:[…]}`, 2026-10-07 evening): write the rows typed so far at an entry stop into the CSV WITHOUT releasing it (web Save button / Enter on a row; `collect_state` carries `saved` / `n_saved`; the release takes the saved value for any point it does not name); `docs/RA_COLLECT_kr.md` |
 | `basler_camera_node.py` | wrist Basler **+ VISION lamp** | `/camera/capture` (srv) |
 | `keyence_dlen1_node.py` | Keyence DL-EN1 | `keyence/value` |
@@ -2380,6 +2395,216 @@ disarmed). For the commit `plate_calib_groove_probe.py` went back to
 / True), the waveform plot was copied to `docs/discussions/
 plate_manual_calibration/06_probe_tag103_20261210.png` (png under `log/` is
 ignored), and HANDOVER got a section 0 for the lab-PC session.
+
+### 2026-12-10 (20:11–20:40) — KTL item 3 run on the robot: 1.0 m/s reached (measured peak 1.073 m/s; held 1 s: 1.36 s at or above 1.0), eight runs, all clean
+
+The user restarted the stack (19:54) and ran `ktl_speed_test` from the
+Scripts tab: 0.3 m/s twice, 0.5 twice, 0.7 twice, then — on the user's
+decision to skip the 0.85 step (D-09; I advised against, the plugin got a
+`LADDER` constant without it, `ktl_test.LADDER` unchanged) — 1.0 m/s once.
+Every run ended `reached` and clean; no abort, no protective stop. Table
+and reading in `docs/ktl_mobilerobot_test/03_readiness_kr.md` §6; raw
+records `log/apriltag_nav/ktl_test/speed/`. What the base showed, none of
+which the plant could have:
+
+- **1.0 m/s:** measured (odom distance / time) >= 1.0 for 0.42 s, peak
+  1.073 (odom twist 1.098), command peak 1.062, 3.757 m travelled, 0.9 mm
+  lateral / 0.23° yaw by odom, 1.918 m from the decel start to rest.
+- **The overshoot above the target is a constant +0.05 … +0.07 m/s**, not a
+  ratio (0.359 / 0.569 / 0.763 / 1.073 for 0.3 / 0.5 / 0.7 / 1.0): the
+  command ceiling is target x 1.10 and the base keeps accelerating for
+  ~0.15 s after the decel starts. At 0.3 m/s that left 0.016 m/s to the
+  1.25x overspeed abort; from 0.5 up the margin is comfortable.
+- **The executed speed oscillates about the command by ±0.03–0.04 m/s with
+  a ~0.6 s period**, the same at every target: a plateau near 0.22 m/s at
+  0.7–0.9 s of every run, a staircase on the way down. Cause not
+  established (drive velocity loop or the chassis rocking under the arm);
+  it did not grow with speed. 0.7–1.9 mm of roll-back right after the stop.
+- Odom scale: 1.878 m against the user's tape "about 1870 mm" (0.4 %, one
+  reading; written into `speed_runs.csv`).
+- The stop prediction (`v_cmd x latency_s 0.3 + v^2 / 2d`) is ~15 % long
+  (1.918 vs 2.198 m at 1.0) — conservative, left alone.
+
+NOT done, and it matters: no Stop / STOP ALL / e-stop was ever pressed
+during a run, so the zero-command and power-cut stopping distances at
+speed are still unknown (V-08, V-04). 1.0 m/s has one run of the three
+the main test wants. Items 1 and 2 have not been run. ⚠️ The plugin file
+is in its test state (`TARGET_SPEED_MPS 1.0`, `FREE_STRAIGHT_M 7.0`,
+`ARMED True`, the shortened `LADDER`), so `check_ktl_test.py` fails its
+two "as shipped" checks — put the defaults back (0.3, 0.0, False) before
+committing.
+
+**Then (20:35, user: "1초 유지하는 옵션", D-10): the plugin exposes the
+hold the motion already had — `HOLD_S` (1.0 now; 0 = decelerate at once,
+max 3).** The command is kept where it was when the measured speed reached
+the target. Travel grows by target x hold, so 1.0 m/s with 1 s needs
+7.4 m of free straight (6.4 without). `speed_runs.csv` gained `hold_s` and
+`t_at_target_s` (longest unbroken time the MEASURED speed was at or above
+the target, from the run's time series — 0.32–0.42 s for the seven runs
+without a hold); an older file is migrated when the next run is recorded
+(`_upgrade_speed_runs`; the real file was migrated, every earlier cell
+unchanged). And the clean rule's stop-distance test is one-sided now —
+not clean only when the stop is more than 0.3 m BEYOND the prediction:
+the base stops 13–31 % short of it every time (the prediction assumes
+0.3 s of latency) and at 1.0 m/s that was 0.28 m, a hair from failing a
+good run. `check_ktl_test.py` 59 → 64 (62 pass + the two as-shipped
+ones), `check_speed_test.py` 44. robot_ui side only, no restart.
+
+**Driven 20:39 (user, 8 m of free straight): 1.0 m/s held 1 s — clean.**
+Measured speed at or above 1.0 for 1.36 s without a break; during the
+held second the command was 1.044 and the measured speed 1.004 … 1.065,
+mean 1.044 (so the steady-state gain command → odom speed is 1.00, which
+the triangular runs could not show); the lowest instant cleared the
+target by 0.004 m/s — if a main-test run ever dips, the hold command
+needs a small margin (motion code, restart). 4.694 m travelled, 1.2 mm
+lateral, 0.5 mm roll-back. The user ended the self-test there ("잘 되는
+거 확인했어. 이제 그만해도 될 것 같아"). The plugin is left DISARMED
+(`ARMED False`, `FREE_STRAIGHT_M 0.0`) at 1.0 m/s / hold 1.0 / the ladder
+without 0.85; `check_ktl_test.py` asserts "not armed, no free straight"
+instead of the first-run 0.3 m/s — 64 / 64. Not committed.
+
+### 2026-12-10 (evening) — KTL test scripts: `ktl_repeatability`, `ktl_localization`, `ktl_speed_test` + a test-only fast straight run in mobile_node — nothing driven yet
+
+User, on the evaluation methods of the entry below: "제안대로 진행하고 스크립트
+세 개 만들어줘" (D-07: my readings O-14 … O-20 accepted; D-08). Built as
+robot_ui Scripts-tab plugins over one module, `robot_ui/ktl_test.py`; the
+choices I made without asking are listed in `05_decisions_kr.md`
+("구현하며 정한 것"), the operator procedure is `06_run_procedure_kr.md`.
+
+- **Items 1 and 2 need no change to the driving code.** One value = the
+  median over 15 distinct `/front_cam/tag_detections` frames of the tag
+  nearest the crosshair (`pose_x`, `pose_y` — the overlay's `offset`),
+  1 s after the GOTO has finished (so after the align and the
+  command-end re-seat). `ktl_repeatability`: a positioning GOTO to tag A
+  (not counted), then A <-> B until each has 10 values; an invalid arrival
+  (GOTO failed, no tag in view, another tag in view) is recorded, the base
+  returns to the leg's start and the leg repeats, three in a row stop the
+  test; per tag `l_bar` = mean distance from the mean stop position (the
+  pass value, <= 10 mm), the scalar `|d - mean d|` beside it.
+  `ktl_localization`: ten tags once each, commanded vs recognised id and
+  the offset; pass = mean <= 10 mm AND 10 / 10 ids. Records under
+  `log/apriltag_nav/ktl_test/<ts>_<item>/`, with the software commit.
+- **Item 3 = `apriltag_nav/speed_test.py`, run by `MobileController.
+  speed_test` through `/mobile/move_cmd` type `speed_test`** (mobile_node
+  stays the sole /cmd_vel publisher; `drive_distance` is capped at 0.1 m/s
+  and commands no angular rate, so it could not be reused). The command
+  ramps at `accel` toward target x 1.10 until the MEASURED speed — odom
+  along-track distance over 0.2 s, from the driver's message stamps
+  (`odom_msg_stamp`, new in `odom_callback`; the receive time jitters by a
+  tick) — has been at the target for two samples, then ramps down. The
+  measurement trails while accelerating, so the reported peak is never
+  above what the base ran (asserted on the plant). Heading hold: PI on
+  yaw + a bounded yaw reference from the lateral offset; P alone left a
+  constant offset against a wheel imbalance (57 mm at 1 m/s for 2 %),
+  with the integral 34 mm, stable with the angular delay at 0.8 s too.
+  Hard aborts (zero now): stop request, /odom older than 0.3 s, no odom
+  advance for 1.5 s; soft (1.0 m/s^2): yaw 5 deg, lateral 0.15 m,
+  overspeed 1.25 — checked while decelerating too. After any abort the
+  loop records until rest, so the stop distance after a zero command is
+  in the result (nobody has measured it at speed). Not reached is not an
+  abort: `not_reached` (command at its ceiling 2 s) / `distance_limit`.
+  Refused: `speed_test.enabled` false, target above `max_speed_mps` (1.0),
+  budget shorter than v^2/2a + v^2/2d + v, base moving, emergency latch;
+  in the node also beside a task or under an e-stop.
+- **The ladder is the plugin's, from its own record**
+  (`ktl_test/speed/speed_runs.csv`): 0.3 (1 clean run) -> 0.5 -> 0.7 ->
+  0.85 (2 each) -> 1.0; a target above an incomplete step is refused.
+  Clean = reached, within 100 mm of the line, stop distance within 0.3 m
+  of the prediction; `REJECT_RUNS` removes a run that looked wrong. The
+  plugin refuses with the arm away from home, the lift off its origin, a
+  task running, an e-stop, charging; `FREE_STRAIGHT_M` (operator-measured)
+  minus 2 m is the travel budget; `ARMED = False` by default (plan only),
+  then a 5 s countdown; the plugin's Stop calls `/mobile/cancel`.
+
+Verified offline: new `tools/check_speed_test.py` **44** (real controller
+against a longitudinal plant — 0.25 s linear / 0.55 s angular delay, lag,
+curvature, saturation, scale, frozen odom, dead drive — and the real
+mobile_node entry), new `robot_ui/tools/check_ktl_test.py` **59** (fake
+bridge: statistics, invalid-run handling, partial results on Stop, ladder,
+refusals, the three plugin files end to end), and unchanged:
+`check_nav_sequencing` 20, `check_front_cam_guard` 31, `check_blind_
+recovery` 20, `check_via_tags` 38, `check_robot_pose_live` 30,
+`check_robot_pose_heading` 20, `check_charging_manager` 37,
+`check_tip_tour` 20, `check_web_ui` 186, `check_task_list_ui` 119,
+`check_plate_calib_rig` 97; pyflakes clean. **Live, read-only** (robot on
+dock 500): `measure_at_rest` read tag 500 at (+0.74, −5.48) mm three times
+within 0.005 mm, 15 frames in 0.46 s; nav_log's last aligned record there
+is (−0.64, +5.83) — the same vector, opposite sign, as documented; /odom
+50.000 Hz with header stamps. **Nothing was driven.** Items 1 / 2 run on
+the stack as it is (new files only); **item 3 needs
+`sudo systemctl restart mobile-manipulator`** (mobile_node + the bridge
+call) — until then the plugin refuses and says so. Not known until the
+first runs: whether the drive follows 0.3 m/s^2 and reaches 1 m/s
+(1042 motor rpm, 104 used so far), how hard it brakes on a zero command,
+whether the safety PLC / LiDAR fields intervene at speed. Not committed.
+
+### 2026-12-10 — KTL test plan drafted: `docs/ktl_mobilerobot_test/` (docs only)
+
+User: three targets for a KTL test report — position repeatability ≤ 10 mm,
+localization error ≤ 10 mm, top speed 1 m/s — "doc 에 'ktl_mobilerobot_test'
+폴더 만들어서 시험 계획 및 평가 방법을 수립하자". Written as a DRAFT (README,
+01 plan, 02 evaluation method, 03 readiness, 04 open items); only the three
+targets are the user's, every definition / count / formula is my proposal
+pending the project plan's wording (O-01) and a KTL pre-meeting. No code or
+config changed; nothing to restart. What the survey for it found:
+
+- **Repeatability:** the final `aligned` record of 52 commands (nav_log
+  2026-10 … 12-10, tags 105 / 106 / 119 / 122, four REV-column stops left out)
+  gives RP = l̄ + 3S of 3.2–5.4 mm at the LENS (fore-aft sd 0.2–0.6 mm, lateral
+  1.4–2.2 mm, yaw sd 0.10–0.13°). Self-measured, uncontrolled start points.
+  At the base centre the 0.55 m lever adds the yaw scatter: estimated
+  RP 4–8 mm (sign convention not checked), so where the measured point sits
+  decides the margin.
+- **Localization:** no external measurement exists. With the current map the
+  absolute error is several mm to ~10 mm (the 09-28 T_ab2mb shift moved every
+  tag 7 mm; 3.5 mm unexplained between zones) — proposed a test lane whose
+  tags are surveyed by the lab's instrument, and a pre-test that measures the
+  constant camera-mount terms (lever ±3 mm, lateral ±3.8 mm, yaw ±0.2–0.3°),
+  which dominate an estimated 5.5 mm rss budget.
+- **Speed:** the 10× gap. `max_linear_speed` 0.1, `linear_accel` 0.05; driver
+  cap 2.0 m/s; 1 m/s = ~1042 motor rpm (104 used so far; the driver guide's
+  own check is 0.2 m/s). Tag driving cannot work at 1 m/s (tag in view ~0.2 m
+  before the stop, frames 0.1–0.3 s late), so the item is an odom-closed
+  straight run — `drive_distance` is capped at 0.1 m/s / 5 m and has no heading
+  hold, so a separate high-speed mode inside `mobile_node` is needed, after
+  Navifra confirms the motor / drive / safety-PLC limits, with a staged
+  ramp-up (e-stop coasting distance at speed is unknown). Longest straight on
+  site: zone A lane 500–504, 7.5 m between tag centres, tight at 0.3 m/s².
+
+The ISO 18646-1 / -2 body text was not available (paywalled); clause numbers
+only. Trial counts and section lengths in the draft are proposals, marked so.
+
+**Then the user set the evaluation methods (same day; `05_decisions_kr.md`
+D-03 … D-06) and the folder was rewritten around them — the external-
+instrument draft above is superseded and survives only as an appendix of
+`02`.** All three items are now measured by the robot's own sensors:
+(1) repeatability = round trips between two tags (e.g. 105 ↔ 106) until
+each has 10 at-rest "tag centre vs FOV centre" offsets (the final `aligned`
+record's `camera_center_offset_from_tag_mm`), mean deviation per tag
+≤ 10 mm; (2) localization = 10 tags visited once each, recognised tag id +
+the same offset, mean ≤ 10 mm; (3) top speed = robot placed by hand at a
+start the user picks, a script accelerates straight, decelerates the moment
+the top speed is reached and stops; start at 0.5 m/s and raise in steps.
+My readings of the wording are marked [제안] in `02` and listed as O-14 …
+O-20 (FOV centre = the overlay crosshair; "deviation" = distance of each
+stop from that tag's mean stop position, the scalar |d − d̄| reported
+beside it; "reached" judged on the MEASURED odom speed; steps 0.5 / 0.7 /
+0.85 / 1.0; a 0.3 m/s run first as the new code's first execution).
+Recomputed from nav_log under these definitions (97 final stops, 17 tags,
+2026-10 … 12-10): item 1 mean deviation 1.3–1.9 mm on work tags 105 / 106 /
+119 / 122, 4.3 mm on dock 500; item 2 mean offset 1.8–2.5 mm on work tags,
+3.0 mm over all 97 (max 12.9, the two > 10 mm both on 501 in commands that
+did not end on their target) — both items pass with margin as the code
+stands; what is missing is the scripts. Item 3 needs a test-only straight
+move inside `mobile_node` (own speed cap, heading hold, distance / time
+limits, abort on stale odom / yaw / e-stop, odom log) — `drive_distance`
+is capped at `max_linear_speed` and holds no heading. Triangular profile:
+v²/a + ~1 s at speed = 4.4 m at 1.0 m/s and 0.3 m/s², 3.0 m at 0.5 m/s²,
+plus ≥ 2 m clear beyond (e-stop coasting unknown). The open question that
+matters most is KTL's: whether values measured by the device under test
+are accepted for a certified report (O-02); also noted in `02` 3.5 that
+item 2 as defined does not test the map's coordinates. Docs only; no
+script written, nothing run.
 
 ### 2026-12-10 — Plate manual calibration: the robot side built (Rig adapter, groove probe, two Scripts-tab plugins) — the arm has NOT moved yet
 

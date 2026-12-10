@@ -98,6 +98,7 @@ class MobileController:
         self.odom_x = 0.0
         self.odom_y = 0.0
         self.odom_stamp = None          # rospy.Time of the last /odom
+        self.odom_msg_stamp = None      # header stamp [s] of that message
         self.odom_v = None              # signed forward speed from /odom twist
         self._tag_hist = {}             # tag id -> deque of recent detections
         self.stop_measure_frames = max(1, int(
@@ -1018,6 +1019,12 @@ class MobileController:
         self.odom_x = msg.pose.pose.position.x
         self.odom_y = msg.pose.pose.position.y
         self.odom_stamp = rospy.Time.now()
+        try:
+            # The driver's own stamp of this sample: speed_test differences
+            # position over it (the receive time above jitters by a tick).
+            self.odom_msg_stamp = msg.header.stamp.to_sec()
+        except Exception:
+            self.odom_msg_stamp = self.odom_stamp.to_sec()
         try:
             self.odom_v = float(msg.twist.twist.linear.x)
         except Exception:
@@ -2981,6 +2988,22 @@ class MobileController:
         msg = f"{what} done: travelled {travelled():.3f} m"
         rospy.loginfo(f"[Manual] {msg}")
         return True, msg
+
+    def speed_test(self, req, log_dir=None):
+        """KTL top-speed run (2026-12-10): straight, accelerate until the
+        MEASURED speed reaches req['speed'], decelerate, stop. Test-only
+        motion with its own limits (robot.yaml `speed_test`) — the logic,
+        the aborts and the reasoning are in apriltag_nav/speed_test.py.
+        Returns (ok, message, detail)."""
+        from apriltag_nav import speed_test as st
+        lim = st.limits_from_cfg(self.cfg)
+        try:
+            plan = st.make_plan(req, lim)
+        except ValueError as e:
+            msg = f"speed test refused — {e}"
+            rospy.logwarn(f"[SpeedTest] {msg}")
+            return False, msg, {'end_reason': 'refused', 'reached': False}
+        return st.run(self, plan, lim, log_dir=log_dir)
 
     def pivot_angle(self, angle_deg, speed=None):
         """Pivot in place by `angle_deg` (positive = CCW / left), closed on

@@ -662,6 +662,45 @@ robot:
     default_angular_speed: 0.2   # 0 = the max_*_speed above. Always capped
                                  # by max_linear_speed / max_angular_speed.
 
+  # KTL top-speed test (2026-12-10, docs/ktl_mobilerobot_test) — a TEST-ONLY
+  # straight run through /mobile/move_cmd {"type": "speed_test", ...}
+  # (robot_ui Scripts tab: ktl_speed_test). The base accelerates until the
+  # MEASURED speed (odom distance / time over speed_window_s) reaches the
+  # requested one, then decelerates and stops. Nothing here changes
+  # navigation: max_linear_speed / linear_accel above stay what they are.
+  # ⚠️ The base had never run faster than 0.1 m/s before these runs. The
+  # speed ladder (0.3 -> 0.5 -> 0.7 -> 0.85 -> 1.0, user rule: raise only
+  # while nothing goes wrong) is enforced by the UI script from its run
+  # record; max_speed_mps here is the absolute ceiling of a request.
+  # Logic, aborts and reasoning: apriltag_nav/speed_test.py.
+  speed_test:
+    enabled: true
+    max_speed_mps: 1.0           # highest TARGET a request may carry
+    default_accel_mps2: 0.3      # when the request names none
+    max_accel_mps2: 0.6          # a request above this is refused
+    max_distance_m: 8.0          # highest travel budget a request may carry
+    cmd_margin: 0.10             # command ceiling = target x 1.10 (the
+                                 # command is not the criterion — a wheel
+                                 # radius error or a lagging drive would
+                                 # otherwise leave the base short)
+    hold_max_s: 2.0              # command at the ceiling this long with the
+                                 # measured speed still short = "not reached"
+    latency_s: 0.3               # command -> motion delay assumed when the
+                                 # distance budget decides to brake
+    speed_window_s: 0.2          # measured speed = odom distance over this
+    odom_stale_s: 0.3            # /odom older than this = zero command now
+    yaw_abort_deg: 5.0           # heading this far off the start heading, or
+    lateral_abort_m: 0.15        # this far off the start line = ramp down
+    overspeed_factor: 1.25       # measured above target x this = ramp down
+    abort_decel_mps2: 1.0        # ramp of those three aborts
+    k_yaw: 1.0                   # heading hold: PI on yaw [1/s, 1/s^2]; low
+    k_yaw_i: 0.4                 # on purpose (angular commands execute
+    k_lat: 0.5                   # ~0.55 s late). The integral answers a
+    yaw_ref_max_deg: 3.0         # wheel imbalance (a constant turn rate);
+    max_angular_radps: 0.3       # lateral offset -> yaw reference [rad/m],
+                                 # bounded; angular rate bounded. Plant: a
+                                 # 2 % imbalance at 1 m/s stays within 35 mm
+
   # S-Curve Settings (for smooth velocity profile)
   s_curve_accel_ratio: 0.3  # First 30% of distance: accelerate
   s_curve_decel_ratio: 0.4  # Last 40% of distance: decelerate

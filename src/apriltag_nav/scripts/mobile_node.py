@@ -46,6 +46,18 @@ Interface
                               while the EMERGENCY latch is set (clear_stop
                               first). Completion: `seq` advances and
                               `result` carries {"what": ..., "tag": null}.
+                              KTL top-speed run (2026-12-10, test only):
+                                {"type": "speed_test", "speed": 0.5,
+                                 "accel": 0.3, "decel": 0.3,
+                                 "max_distance_m": 3.0, "hold_s": 0}
+                              straight, accelerates until the MEASURED speed
+                              reaches `speed`, decelerates and stops; own
+                              limits in robot.yaml `speed_test`, refused
+                              beside a task or under an e-stop; `result`
+                              gains `speed_test` {reached, end_reason,
+                              v_peak_mps, distance_m, ...} and the run is
+                              logged under log/apriltag_nav/ktl_test/speed.
+                              See apriltag_nav/speed_test.py.
   /mobile/stop      (Trigger) EMERGENCY stop — zero velocity, latch
                               emergency_stop. Mirrors STOP.
   /mobile/cancel    (Trigger) preempt stop — zero velocity, no emergency latch.
@@ -196,12 +208,14 @@ class MobileNode:
         self._motion_lock.release()
         self._publish_state()
 
-    def _finish(self, tag_id, ok, message, what=None):
+    def _finish(self, tag_id, ok, message, what=None, extra=None):
         self._seq += 1
         self._result = {'seq': self._seq,
                         'tag': None if tag_id is None else int(tag_id),
                         'what': what,
                         'ok': bool(ok), 'message': str(message)}
+        if extra:
+            self._result.update(extra)
 
     # ==========================================================
     # COMMANDS
@@ -237,6 +251,9 @@ class MobileNode:
             elif kind == 'pivot':
                 amount = float(req['angle_deg'])
                 what = f"manual pivot {amount:+.1f} deg"
+            elif kind == 'speed_test':
+                amount = dict(req)
+                what = f"speed test {float(req['speed']):.2f} m/s"
             else:
                 raise ValueError(f"unknown type {kind!r}")
         except Exception as e:
@@ -249,6 +266,20 @@ class MobileNode:
             self._finish(None, False, f"busy: {self._busy_what}", what=what)
             self._publish_state()
             return
+        if kind == 'speed_test':
+            # Test-only fast run: never beside a task, never under an e-stop.
+            why = None
+            if self._task_active:
+                why = "a task is running"
+            elif self.devices.estop_active:
+                why = "the e-stop is active"
+            if why:
+                rospy.logwarn(f"[Mobile] {what} refused — {why}")
+                self._finish(None, False, f"{what} refused — {why}", what=what,
+                             extra={'speed_test': {'end_reason': 'refused',
+                                                   'reached': False}})
+                self._publish_state()
+                return
         threading.Thread(target=self._do_manual,
                          args=(kind, amount, speed, what), daemon=True).start()
 
@@ -258,11 +289,17 @@ class MobileNode:
             self._publish_state()
             return
         try:
+            extra = None
             if kind == 'move':
                 ok, message = self.mobile.drive_distance(amount, speed)
+            elif kind == 'speed_test':
+                from apriltag_nav.paths import KTL_SPEED_DIR
+                ok, message, detail = self.mobile.speed_test(
+                    amount, log_dir=KTL_SPEED_DIR)
+                extra = {'speed_test': detail}
             else:
                 ok, message = self.mobile.pivot_angle(amount, speed)
-            self._finish(None, ok, message, what=what)
+            self._finish(None, ok, message, what=what, extra=extra)
         except Exception as e:
             rospy.logerr(f"[Mobile] {what} raised: {e}")
             try:

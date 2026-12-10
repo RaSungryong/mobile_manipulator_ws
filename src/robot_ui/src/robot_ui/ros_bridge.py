@@ -843,6 +843,31 @@ class RosBridge:
         self.log.emit(f'[UI] /mobile/move_cmd <- {json.dumps(req)}')
         return self.wait_for_mobile(seq, timeout)
 
+    def mobile_speed_test(self, speed, max_distance_m, accel=None, decel=None,
+                          hold_s=0.0, timeout=90.0):
+        """KTL top-speed run through mobile_node (/mobile/move_cmd type
+        speed_test, apriltag_nav/speed_test.py): straight, accelerates until
+        the MEASURED speed reaches `speed`, decelerates, stops. Blocks until
+        the base is at rest. Returns (ok, message, detail) — detail is
+        mobile_node's result['speed_test'] dict ({} when none came back)."""
+        if self.mobile_snapshot() is None:
+            return False, 'no /mobile/state — is mobile_node running?', {}
+        seq = self.mobile_seq()
+        req = {'type': 'speed_test', 'speed': float(speed),
+               'max_distance_m': float(max_distance_m)}
+        if accel:
+            req['accel'] = float(accel)
+        if decel:
+            req['decel'] = float(decel)
+        if hold_s:
+            req['hold_s'] = float(hold_s)
+        self._pub_mobile_move.publish(String(json.dumps(req)))
+        self.log.emit(f'[UI] /mobile/move_cmd <- {json.dumps(req)}')
+        ok, message = self.wait_for_mobile(seq, timeout)
+        res = (self.mobile_snapshot() or {}).get('result') or {}
+        detail = res.get('speed_test') if res.get('seq', 0) > seq else None
+        return ok, message, dict(detail or {})
+
     def send_task_command(self, command):
         """Publish a line to /task_command (TASK / GOTO / STOP / STATE)."""
         text = str(command).strip()

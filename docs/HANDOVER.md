@@ -125,6 +125,20 @@ and every on-robot check are open. Start from
 
 ## 2. Open items
 
+0. **KTL certification test (2026-12-10)** — repeatability <= 10 mm,
+   localization <= 10 mm, top speed 1 m/s; plan, methods and procedure in
+   `docs/ktl_mobilerobot_test/` (`README.md`, `06_run_procedure_kr.md`).
+   The three Scripts-tab plugins `ktl_repeatability` / `ktl_localization` /
+   `ktl_speed_test` are built. **Item 3 was run on the robot 2026-12-10
+   (user): 0.3 / 0.5 / 0.7 m/s twice each, then 1.0 m/s once — reached,
+   measured peak 1.073 m/s, 3.76 m travelled, 0.9 mm lateral, no protective
+   stop** (`03_readiness_kr.md` §6; the 0.85 step was skipped on the user's
+   decision, D-09), and once more with the speed HELD for 1 s (D-10,
+   `HOLD_S`): at or above 1.0 m/s for 1.36 s without a break. Still to do:
+   the main test's three runs, a Stop / e-stop
+   stopping-distance test (never pressed at speed), items 1 and 2 (not yet
+   run). Open with KTL: whether values measured by the
+   robot's own sensors are accepted (O-02).
 1. **The two `offset*` joint files are planner originals without pose
    twins** (see §0): the tip lands ~9 mm beside / ~10 mm above the planned
    point in zone B when replayed as exported (09-29 analysis). Get the

@@ -153,6 +153,11 @@ def ra_measured_path(run_stem, suffix='_ra_measured.csv', root=None):
     """<root>/<run_stem>/<run_stem><suffix> — the measured CSV (or the
     mark template) of a run, next to that run's frames."""
     return os.path.join(root or RA_MEASURED_DIR, run_stem, run_stem + suffix)
+# KTL test records (docs/ktl_mobilerobot_test, 2026-12-10): one folder per
+# repeatability / localization session, and speed/ for the top-speed runs
+# (mobile_node writes the time series there, the UI script the summary).
+KTL_TEST_DIR = os.path.join(LOG_DIR, 'apriltag_nav', 'ktl_test')
+KTL_SPEED_DIR = os.path.join(KTL_TEST_DIR, 'speed')
 # Plate manual calibration (apriltag_nav.plate_calib, 2026-12): one folder per
 # session, tag<id>_raw.csv + tag<id>.yaml per tag (versioned records).
 PLATE_CALIB_DIR = os.path.join(LOG_DIR, 'apriltag_nav', 'plate_calib')
