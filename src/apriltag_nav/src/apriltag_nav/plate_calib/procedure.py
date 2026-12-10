@@ -104,6 +104,11 @@ class Cancelled(Exception):
     pass
 
 
+class Paused(Exception):
+    """The run was asked to stop after a given step (`stop_after`): a staged
+    first run.  Recorded like a cancel, so the next run resumes (D-32)."""
+
+
 def same_view(a, b, cfg):
     """Has the base stayed where it was?  Both front_cam views must exist."""
     if not a or not b:
@@ -114,11 +119,12 @@ def same_view(a, b, cfg):
 
 
 class TagRun(object):
-    def __init__(self, rig, store, plan, model, cfg=None, edge_to_groove_mm=None, lift_mm=0.0):
+    def __init__(self, rig, store, plan, model, cfg=None, edge_to_groove_mm=None, lift_mm=0.0, stop_after=None):
         self.rig, self.store, self.plan, self.model = rig, store, plan, model
         self.cfg = cfg or Config()
         self.edge_to_groove_mm = edge_to_groove_mm
         self.lift_mm = float(lift_mm)
+        self.stop_after = stop_after   # a step id: stop (tip raised) once that step is done; the next run resumes
         self.attempt = 1
         self.rows = []
         self.pos = None            # last commanded tip position (arm), None = unknown (coming from home)
@@ -136,6 +142,8 @@ class TagRun(object):
         self._check_cancel()
         xyz = [float(v) for v in xyz]
         if not self.rig.move_tip(xyz):
+            if self.rig.cancelled():             # the move was stopped by the operator, not refused
+                raise Cancelled()
             raise Abort('move to arm (%.1f, %.1f, %.1f) failed' % tuple(xyz))
         self.pos = xyz
         self.n_moves += 1
@@ -302,8 +310,8 @@ class TagRun(object):
         except sv.SolveError as e:
             raise Abort('%s: %s' % (cr.step, e))
         for e in edges:
-            lo = max(0.0, e.bracket[0] - cfg.fine_half)
-            hi = min(L, e.bracket[1] + cfg.fine_half)
+            lo = max(0.0, e.extent[0] - cfg.fine_half)       # the whole edge: land, ramp, first out-of-range
+            hi = min(L, e.extent[1] + cfg.fine_half)
             scan(np.arange(lo, hi + 1e-6, cfg.fine_step), 'fine')
         # leave the pass on a land point's height, lifted
         self._move([self.pos[0], self.pos[1], self.pos[2] + cfg.hop])
@@ -374,6 +382,8 @@ class TagRun(object):
                     self._crossing(plan.crossing(step))
                 self.store.mark_done(self.attempt, step)
                 self.rig.log('[plate_calib] tag %d: %s done' % (self.store.tag, step))
+                if self.stop_after and step == self.stop_after and step != plan.steps()[-1]:
+                    raise Paused(step)
             self._retreat()
             view_after = self.rig.front_cam_view()
             rows = self.store.load_rows(self.attempt)
@@ -388,6 +398,11 @@ class TagRun(object):
                              angle_deg=round(view_after['angle_deg'] - before['angle_deg'], 4))
             return self.store.update(status=STATUS_DONE, finished_at=st.now_stamp(), front_cam_after=view_after,
                                      front_cam_moved=moved, n_readings=len(rows), result=result)
+        except Paused as e:
+            self._retreat()
+            self.rig.log('[plate_calib] tag %d: stopped after %s as asked (stop_after); run again to continue'
+                         % (self.store.tag, e))
+            return self.store.update(status=STATUS_CANCELLED, reason='paused after step %s (stop_after)' % e)
         except Cancelled:
             return self.store.update(status=STATUS_CANCELLED, reason='cancelled by the operator')
         except (Abort, sv.SolveError) as e:
@@ -396,9 +411,10 @@ class TagRun(object):
             return self.store.update(status=STATUS_FAILED, reason=str(e))
 
 
-def run_tag(rig, session_dir, plan, model, cfg=None, resume=True, edge_to_groove_mm=None, lift_mm=0.0):
+def run_tag(rig, session_dir, plan, model, cfg=None, resume=True, edge_to_groove_mm=None, lift_mm=0.0,
+            stop_after=None):
     store = st.TagStore(session_dir, plan.stop.tag)
-    return TagRun(rig, store, plan, model, cfg, edge_to_groove_mm, lift_mm).run(resume=resume)
+    return TagRun(rig, store, plan, model, cfg, edge_to_groove_mm, lift_mm, stop_after).run(resume=resume)
 
 
 def resolve_tag(session_dir, plan, model, edge_to_groove_mm=None, land_tol=sv.LAND_TOL):

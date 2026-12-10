@@ -5,17 +5,29 @@
     N-S crossings -> two points on one groove centre line  -> yaw, x
     E-W crossing or the short edge                         -> y
 
-Edges (D-19, D-24, D-28).  Every reading of a crossing is placed at the point
-where its beam crosses the fitted plate plane (`t` along the pass), whether or
-not the sensor returned a value.  A reading is "land" when it is in range and
-within `land_tol` of a straight line fitted to the land readings of that same
-pass (not an absolute level - the base may be tilted).  Where land ends:
+Edges (D-19, D-24, D-28), as the 2026-12-10 groove probe showed them.  `t` is
+the TIP's position along the pass.  A reading is "land" when it is in range
+and within `land_tol` of a straight line fitted to the land readings of that
+same pass (not an absolute level - the base may be tilted and the fitted
+plane is 1-2 mm off locally).  The top ~1.5 mm of every groove edge reads
+rounded (geometry.EDGE_BREAK_R), so the first not-land sample is not the edge:
 
-  * an abrupt end (the beam drops into the groove)  -> the middle of the last
-    land sample and the first non-land sample;
-  * a ramp (the beam climbs the far wall of a N-S groove, or runs down the
-    chamfer)  -> a straight line fitted to the ramp, intersected with the land
-    line.  A threshold alone would put this edge ~0.4 mm inside the groove.
+  * a RAMP (the beam climbs the far wall of a N-S groove, or runs down the
+    rim's chamfer): a straight line through the ramp samples DEEPER than
+    RAMP_DEEP below the land, intersected with the land line.  That is the
+    wall itself, whatever the edge break looks like (forward and backward
+    passes agreed to 0.02 mm).
+  * an ABRUPT end (the beam drops into the groove, D-19): the middle of the
+    last in-range sample and the first out-of-range one.
+
+An edge's 3-D point is where the beam meets the LOCAL land at that t
+(tip - land_reading(t) * beam), so it does not depend on the fitted plane.
+
+x comes from the far WALL of the N-S groove (x = groove -+ the CAD half
+width), not from the middle of its two edges: the near edge is seen where the
+beam clears the rounded corner, ~0.4 R before the wall, which would pull the
+middle ~0.3 mm toward the robot.  When a crossing has no wall line the middle
+is used and the result says so.
 """
 import math
 
@@ -25,11 +37,14 @@ from . import geometry as g
 from .sensor import SIDE_OK
 
 LAND_TOL = 0.5            # mm, land / not-land (D-23, D-28)
+LAND_MAX_SLOPE = 0.06     # mm of reading per mm of pass a land may show (3.4 deg of leftover tilt)
 MIN_GROOVE_GAP = 10.0     # mm, a narrower non-land run is not the groove
+RAMP_DEEP = 2.5           # mm of reading below the land: only deeper ramp samples define a wall line
 RAMP_MIN_POINTS = 3
 RAMP_MIN_SPAN = 0.4       # mm of t
 RAMP_MAX_RMS = 0.3        # mm of reading
-RAMP_MAX_SHIFT = 1.5      # mm the fitted edge may sit from the land / non-land boundary
+RAMP_MAX_SHIFT = 3.0      # mm the fitted edge may sit from the land / non-land boundary
+BEAM_PAIR_MIN_DZ = 0.3    # mm of height change between two readings at one spot (beam angle check)
 MIN_SURFACE_POINTS = 4
 QUADRIC_MIN_POINTS = 8
 
@@ -77,24 +92,44 @@ def _quadric_design(l):
 
 # --------------------------------------------------------------------- edges
 class Edge(object):
-    def __init__(self, t, method, unc, bracket, n_ramp=0):
+    """t: the edge (mm along the pass).  method: 'ramp_fit' (wall / chamfer
+    line), 'step' (in range -> out of range), 'ramp_all' / 'step_land'
+    (fallbacks: a line through a shallow ramp / the land boundary).
+    bracket: the land sample and the first not-land sample.  extent: from the
+    land sample to the end of the edge's readings (the first out-of-range
+    sample) - what a finer pass has to cover."""
+
+    def __init__(self, t, method, unc, bracket, n_ramp=0, extent=None, slope=None):
         self.t, self.method, self.unc, self.bracket, self.n_ramp = float(t), method, float(unc), bracket, n_ramp
+        self.extent = bracket if extent is None else extent
+        self.slope = slope                       # mm of reading per mm of t on the ramp (ramp_fit only)
 
     def as_dict(self):
-        return dict(t_mm=round(self.t, 4), method=self.method, unc_mm=round(self.unc, 4), n_ramp=self.n_ramp)
+        d = dict(t_mm=round(self.t, 4), method=self.method, unc_mm=round(self.unc, 4), n_ramp=self.n_ramp)
+        if self.slope is not None:
+            d['ramp_slope'] = round(self.slope, 4)
+        return d
 
 
 def _land_line(t, raw, ok, land_tol):
-    """Robust straight line through the land readings: (k, b, land mask)."""
+    """Robust straight line through the land readings: (k, b, land mask).
+    Starts from the level most readings sit at (a long ramp - the rim's
+    chamfer sampled finely - can outnumber the land, but its readings are
+    spread out) and never follows a slope steeper than LAND_MAX_SLOPE."""
     if ok.sum() < 5:
         raise SolveError('only %d in-range readings in the pass' % int(ok.sum()))
-    k, b = 0.0, float(np.median(raw[ok]))
+    v = raw[ok]
+    near = (np.abs(v[:, None] - v[None, :]) <= land_tol).sum(axis=1)
+    k, b = 0.0, float(np.median(v[near == near.max()]))
     sel = ok & (np.abs(raw - b) <= 2.0 * land_tol)
     for _ in range(8):
         if sel.sum() < 3:
             raise SolveError('no land found in the pass')
         if np.ptp(t[sel]) > 1e-6:
             k, b = np.polyfit(t[sel], raw[sel], 1)
+            if abs(k) > LAND_MAX_SLOPE:
+                k = math.copysign(LAND_MAX_SLOPE, k)
+                b = float(np.median(raw[sel] - k * t[sel]))
         else:
             k, b = 0.0, float(raw[sel].mean())
         new = ok & (np.abs(raw - (k * t + b)) <= land_tol)
@@ -102,6 +137,18 @@ def _land_line(t, raw, ok, land_tol):
             break
         sel = new
     return float(k), float(b), sel
+
+
+def _line_zero(t, dev, idx, step):
+    """Zero crossing of a line through dev[idx]: (t0, slope, rms) or None.
+    The readings must get deeper going away from the land (`step`)."""
+    if len(idx) < RAMP_MIN_POINTS or np.ptp(t[idx]) < RAMP_MIN_SPAN:
+        return None
+    k, b = np.polyfit(t[idx], dev[idx], 1)
+    rms = float(np.sqrt(np.mean((dev[idx] - (k * t[idx] + b)) ** 2)))
+    if abs(k) < 1e-6 or k * step >= 0 or rms > RAMP_MAX_RMS:
+        return None
+    return -b / k, float(k), rms
 
 
 def _refine(t, dev, ok, land, i_land, i_out, step):
@@ -114,14 +161,23 @@ def _refine(t, dev, ok, land, i_land, i_out, step):
     while 0 <= j < len(t) and ok[j] and not land[j]:
         ramp.append(j)
         j += step
-    if len(ramp) >= RAMP_MIN_POINTS and np.ptp(t[ramp]) >= RAMP_MIN_SPAN:
-        k, b = np.polyfit(t[ramp], dev[ramp], 1)
-        rms = float(np.sqrt(np.mean((dev[ramp] - (k * t[ramp] + b)) ** 2)))
-        if abs(k) > 1e-6 and rms <= RAMP_MAX_RMS:
-            t0 = -b / k
-            if abs(t0 - mid) <= max(RAMP_MAX_SHIFT, 2.0 * gap):
-                return Edge(t0, 'ramp_fit', rms / abs(k) / math.sqrt(len(ramp)), bracket, len(ramp))
-    return Edge(mid, 'step', 0.5 * gap, bracket)
+    ends_out_of_range = 0 <= j < len(t) and not ok[j]
+    last = j if ends_out_of_range else (ramp[-1] if ramp else i_out)
+    extent = (float(min(t[i_land], t[last])), float(max(t[i_land], t[last])))
+    ramp = np.array(ramp, dtype=int)
+    deep = ramp[dev[ramp] < -RAMP_DEEP] if len(ramp) else ramp
+    fit = _line_zero(t, dev, deep, step)
+    if fit is not None and abs(fit[0] - mid) <= RAMP_MAX_SHIFT + gap:
+        t0, k, rms = fit
+        return Edge(t0, 'ramp_fit', rms / abs(k) / math.sqrt(len(deep)), bracket, len(deep), extent, k)
+    if ends_out_of_range:
+        i_ok = ramp[-1] if len(ramp) else i_land
+        return Edge(0.5 * (t[i_ok] + t[j]), 'step', 0.5 * abs(t[j] - t[i_ok]), bracket, len(ramp), extent)
+    fit = _line_zero(t, dev, ramp, step)
+    if fit is not None and abs(fit[0] - mid) <= RAMP_MAX_SHIFT + gap:
+        t0, k, rms = fit
+        return Edge(t0, 'ramp_all', rms / abs(k) / math.sqrt(len(ramp)), bracket, len(ramp), extent)
+    return Edge(mid, 'step_land', 0.5 * gap, bracket, len(ramp), extent)
 
 
 def find_edges(t, raw, ok, n_edges, land_tol=LAND_TOL):
@@ -164,31 +220,83 @@ def find_edges(t, raw, ok, n_edges, land_tol=LAND_TOL):
     return [_refine(t, dev, ok, land, i - 1, i, +1)], info
 
 
-def analyse_crossing(rows, model, n, c, n_edges, land_tol=LAND_TOL):
+def analyse_crossing(rows, model, n_edges, land_tol=LAND_TOL):
     """Edges of a crossing in 3-D.  rows: dicts with joints / raw / side / tau.
     Returns a dict: edges (Edge), points (arm xyz of every edge), centre (arm
-    xyz of the groove centre, or the edge itself), width, land_rms."""
+    xyz of the middle of a groove's two edges, or the edge itself), width,
+    wall (arm xyz of the one edge found as a wall line, else None), axis, info."""
     if len(rows) < 6:
         raise SolveError('crossing has only %d readings' % len(rows))
-    Q = np.array([model.plane_hit(r['joints'], n, c) for r in rows])
+    tips, beams = [], []
+    for r in rows:
+        R, p = model.flange(r['joints'])
+        tips.append(p + R @ model.tip_mm)
+        beams.append(R @ model.beam_ee)
+    tips, beam = np.array(tips), np.mean(beams, axis=0)
     tau = np.array([float(r['tau']) for r in rows])
-    # the pass's axis: principal direction of the plane hits, pointing the way tau grows
-    q0 = Q.mean(axis=0)
-    _, _, vt = np.linalg.svd(Q - q0)
+    # the pass's axis: principal direction of the tip positions, pointing the way tau grows
+    q0 = tips.mean(axis=0)
+    _, _, vt = np.linalg.svd(tips - q0)
     u = vt[0]
-    if np.dot(Q[np.argmax(tau)] - Q[np.argmin(tau)], u) < 0:
+    if np.dot(tips[np.argmax(tau)] - tips[np.argmin(tau)], u) < 0:
         u = -u
-    t = (Q - q0) @ u
+    t = (tips - q0) @ u
     ok = np.array([r['side'] == SIDE_OK and r['raw'] is not None for r in rows])
     edges, info = find_edges(t, [r['raw'] for r in rows], ok, n_edges, land_tol)
-    pts = [q0 + e.t * u for e in edges]
-    out = dict(edges=edges, points=pts, axis=u, info=info)
+    # the edge point: where the beam meets the local land when the tip is at the edge's t
+    pts = [q0 + e.t * u - (info['land_slope'] * e.t + info['land_offset']) * beam for e in edges]
+    out = dict(edges=edges, points=pts, axis=u, info=info, wall=None, wall_index=None)
     if n_edges == 2:
         out['centre'] = 0.5 * (pts[0] + pts[1])
         out['width'] = float(edges[1].t - edges[0].t)
+        ramps = [i for i, e in enumerate(edges) if e.method == 'ramp_fit']
+        if len(ramps) == 1:
+            out['wall'], out['wall_index'] = pts[ramps[0]], ramps[0]
     else:
         out['centre'] = pts[0]
         out['width'] = None
+    return out
+
+
+def near_edge_lead(beam_angle_deg):
+    """How far before the near wall of a N-S groove the beam clears the rounded
+    corner and the reading goes out of range (mm): the ray tangent to a radius
+    R leaning `beam_angle` toward the groove."""
+    a = math.radians(beam_angle_deg)
+    return g.EDGE_BREAK_R * (1.0 - (1.0 - math.sin(a)) / math.cos(a))
+
+
+def expected_width(kind, wall_index, beam_angle_deg):
+    """The width a crossing should READ for the CAD's 30 mm groove."""
+    w = 2.0 * g.GROOVE_HALF_W
+    return w + near_edge_lead(beam_angle_deg) if kind == 'ns' and wall_index is not None else w
+
+
+def beam_check(rows, model, cross=None):
+    """The beam angle as this tag's own readings show it (a diagnostic; the
+    model's angle comes from robot.yaml).  Two independent ways:
+      * two in-range readings at one spot at different heights: the reading
+        changes by dz / cos(angle);
+      * a N-S groove's far wall: the reading changes by dt / sin(angle)."""
+    out = dict(model_deg=round(model.beam_angle_deg, 2))
+    num = den = 0.0
+    n_pairs, prev = 0, None
+    for r in rows:
+        if r['phase'] not in ('descent', 'settle', 'surface') or r['side'] != SIDE_OK or r['raw'] is None:
+            prev = None
+            continue
+        tip = model.tip(r['joints'])
+        if prev is not None and prev[0] == r['step'] and np.hypot(*(tip[:2] - prev[1][:2])) < 0.05:
+            dz, dr = float(tip[2] - prev[1][2]), float(r['raw'] - prev[2])
+            if abs(dz) >= BEAM_PAIR_MIN_DZ:
+                num, den, n_pairs = num - dz * dr, den + dz * dz, n_pairs + 1
+        prev = (r['step'], tip, float(r['raw']))
+    if n_pairs >= 3 and den > 0 and num / den > 1.0:
+        out.update(from_height_steps_deg=round(math.degrees(math.acos(den / num)), 2), n_height_steps=n_pairs)
+    slopes = [abs(e.slope) for v in (cross or {}).values() for e in v['edges'] if e.slope is not None and abs(e.slope) > 1.0]
+    walls = [v for v in (cross or {}).values() if v.get('wall') is not None]
+    if slopes and walls:
+        out.update(from_wall_ramp_deg=round(math.degrees(math.asin(1.0 / float(np.mean(slopes)))), 2), n_walls=len(slopes))
     return out
 
 
@@ -244,21 +352,32 @@ def solve_tag(rows, plan, model, edge_to_groove_mm=None, land_tol=LAND_TOL):
         if not cr_rows:
             continue
         try:
-            cross[cr.step] = analyse_crossing(cr_rows, model, n, c, cr.n_edges, land_tol)
+            cross[cr.step] = analyse_crossing(cr_rows, model, cr.n_edges, land_tol)
         except SolveError as e:
             problems.append('%s: %s' % (cr.step, e))
     if 'x_ns_lo' not in cross or 'x_ns_hi' not in cross:
         raise SolveError('both N-S groove crossings are needed for yaw' + ('; ' + '; '.join(problems) if problems else ''))
 
-    # ---- yaw and x: the groove centre line through the two N-S centres
-    c_lo, c_hi = lvl(cross['x_ns_lo']['centre']), lvl(cross['x_ns_hi']['centre'])
+    # ---- yaw and x: the line through the same feature of the two N-S crossings -
+    # the far wall when both have its line (see the module text), else the middle
+    lo, hi = cross['x_ns_lo'], cross['x_ns_hi']
+    use_wall = lo['wall'] is not None and hi['wall'] is not None and lo['wall_index'] == hi['wall_index']
+    c_lo, c_hi = (lvl(lo['wall']), lvl(hi['wall'])) if use_wall else (lvl(lo['centre']), lvl(hi['centre']))
     baseline = float(np.linalg.norm(c_hi - c_lo))
     if baseline < 100.0:
         raise SolveError('N-S crossings are only %.0f mm apart' % baseline)
     ey = (c_hi - c_lo) / baseline                    # plate +y in levelled arm coordinates
     ex = np.array([ey[1], -ey[0]])                   # plate +x
     xg = plan.crossing('x_ns_lo').feature
-    x_o = xg - float(ex @ c_lo)
+    if use_wall:
+        side = 1.0 if float(ex @ (lvl(lo['wall']) - lvl(lo['centre']))) > 0 else -1.0
+        x_o = xg + side * g.GROOVE_HALF_W - float(ex @ c_lo)
+        x_source = 'far wall of the N-S groove (wall line) and the CAD half width'
+    else:
+        x_o = xg - float(ex @ c_lo)
+        x_source = 'middle of the N-S groove edges (no wall line in both crossings)'
+        problems.append('x from the middle of the groove edges: biased ~%.1f mm toward the near edge'
+                        % (0.5 * near_edge_lead(model.beam_angle_deg)))
 
     # ---- y: an E-W groove centre, or the short edge
     y_o, y_source, e2g_meas, e2g_used = None, None, None, None
@@ -288,7 +407,8 @@ def solve_tag(rows, plan, model, edge_to_groove_mm=None, land_tol=LAND_TOL):
 
     # ---- quality
     widths = {k: v['width'] for k, v in cross.items() if v['width'] is not None}
-    width_err = max([abs(w - 2.0 * g.GROOVE_HALF_W) for w in widths.values()]) if widths else None
+    w_exp = {k: expected_width(plan.crossing(k).kind, cross[k]['wall_index'], model.beam_angle_deg) for k in widths}
+    width_err = max([abs(widths[k] - w_exp[k]) for k in widths]) if widths else None
     recheck = None
     rc = [r for r in rows if r['phase'] == 'recheck' and r['side'] == SIDE_OK]
     first = [r for r in surf if r['step'] == plan.surface_step(0)]
@@ -317,8 +437,11 @@ def solve_tag(rows, plan, model, edge_to_groove_mm=None, land_tol=LAND_TOL):
                            centre_arm_mm=[round(float(x), 3) for x in v['centre']],
                            land_rms_mm=r4(v['info']['land_rms']), n_readings=v['info']['n'])
                    for k, v in cross.items()},
-        y_source=y_source, edge_to_groove_measured_mm=r4(e2g_meas), edge_to_groove_used_mm=r4(e2g_used),
+        x_source=x_source, y_source=y_source,
+        edge_to_groove_measured_mm=r4(e2g_meas), edge_to_groove_used_mm=r4(e2g_used),
+        beam_check=beam_check(rows, model, cross),
         quality=dict(plane_rms_mm=r4(np.sqrt(np.mean(res ** 2))), groove_width_err_mm=r4(width_err),
                      groove_widths_mm={k: r4(v) for k, v in widths.items()},
+                     groove_widths_expected_mm={k: r4(v) for k, v in w_exp.items()},
                      yaw_baseline_mm=r4(baseline), recheck_dz_mm=r4(recheck), problems=problems),
     )

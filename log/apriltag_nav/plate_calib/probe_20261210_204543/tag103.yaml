@@ -1,0 +1,100 @@
+tag: 103
+session: probe_20261210_204543
+plate: 1
+zone: B
+attempt: 1
+status: done
+started_at: '2026-12-10 20:46:31'
+front_cam_before: {fore_mm: -1.051, lateral_mm: -3.029, angle_deg: -0.1982, n_frames: 30}
+lift_mm: 0.0
+note: ''
+steps: [s00, s01, s02, s03, s04, s05, s06, s07, s08, s09, s10, s11, s12, s13, s14, s15, x_ns_lo_fwd, x_ns_lo_bwd, x_ew_fwd,
+  x_ew_bwd]
+updated_at: '2026-12-10 20:57:49'
+kind: groove waveform probe (V-05), not a calibration
+probe_settings:
+  crossings: [x_ns_lo, x_ew]
+  step_mm: 0.5
+  half_mm: 30.0
+finished_at: '2026-12-10 20:57:48'
+front_cam_after: {fore_mm: -1.114, lateral_mm: -2.812, angle_deg: -0.1978, n_frames: 31}
+n_readings: 527
+probe:
+  plane:
+    normal: [-0.0007417, 0.0006164, 0.9999995]
+    c_mm: -586.2488
+    n_points: 16
+    rms_mm: 0.9303
+    max_mm: 1.7443
+    tilt_deg: 0.0553
+  cad_groove_width_mm: 30.0
+  land_tol_mm: 0.5
+  crossings:
+    x_ns_lo:
+      kind: ns
+      feature_mm: -600.0
+      x_ns_lo_fwd:
+        waveform: {n: 121, n_ok: 71, n_far: 50, n_near: 0, raw_min_mm: -12.159, raw_max_mm: -1.427, raw_median_mm: -1.632}
+        width_mm: 30.8533
+        edges:
+        - {t_mm: -13.2394, method: step, unc_mm: 0.2729, n_ramp: 0}
+        - {t_mm: 17.614, method: ramp_fit, unc_mm: 0.0395, n_ramp: 12}
+        edge_points_arm_mm:
+        - [743.187, 990.184, -586.308]
+        - [743.259, 1021.037, -586.327]
+        centre_arm_mm: [743.223, 1005.61, -586.318]
+        land_rms_mm: 0.1036
+        land_slope_mm_per_mm: 0.00238
+        n_land: 59
+      x_ns_lo_bwd:
+        waveform: {n: 121, n_ok: 71, n_far: 50, n_near: 0, raw_min_mm: -12.291, raw_max_mm: -1.41, raw_median_mm: -1.539}
+        width_mm: 31.4823
+        edges:
+        - {t_mm: -13.2395, method: step, unc_mm: 0.2367, n_ramp: 0}
+        - {t_mm: 18.2427, method: step, unc_mm: 0.2598, n_ramp: 0}
+        edge_points_arm_mm:
+        - [743.17, 990.179, -586.308]
+        - [743.242, 1021.662, -586.328]
+        centre_arm_mm: [743.206, 1005.92, -586.318]
+        land_rms_mm: 0.0666
+        land_slope_mm_per_mm: 0.000427
+        n_land: 58
+      bwd_minus_fwd:
+        centre_along_pass_mm: 0.3103
+        centre_total_mm: 0.3108
+        width_mm: 0.6289
+        edges_along_pass_mm: [-0.0042, 0.6248]
+    x_ew:
+      kind: ew
+      feature_mm: -1200.0
+      x_ew_fwd:
+        waveform: {n: 121, n_ok: 62, n_far: 59, n_near: 0, raw_min_mm: -0.37, raw_max_mm: 1.005, raw_median_mm: 0.899}
+        width_mm: 30.9951
+        edges:
+        - {t_mm: -14.7442, method: step, unc_mm: 0.2704, n_ramp: 0}
+        - {t_mm: 16.2508, method: step, unc_mm: 0.2495, n_ramp: 0}
+        edge_points_arm_mm:
+        - [8.319, 1155.191, -586.955]
+        - [-22.676, 1155.266, -586.978]
+        centre_arm_mm: [-7.179, 1155.228, -586.967]
+        land_rms_mm: 0.0586
+        land_slope_mm_per_mm: 1.5e-05
+        n_land: 59
+      x_ew_bwd:
+        waveform: {n: 121, n_ok: 62, n_far: 59, n_near: 0, raw_min_mm: -0.392, raw_max_mm: 0.969, raw_median_mm: 0.865}
+        width_mm: 30.9878
+        edges:
+        - {t_mm: -14.7391, method: step, unc_mm: 0.2628, n_ramp: 0}
+        - {t_mm: 16.2488, method: step, unc_mm: 0.2464, n_ramp: 0}
+        edge_points_arm_mm:
+        - [8.311, 1155.194, -586.955]
+        - [-22.677, 1155.267, -586.978]
+        centre_arm_mm: [-7.183, 1155.23, -586.967]
+        land_rms_mm: 0.0551
+        land_slope_mm_per_mm: -4.2e-05
+        n_land: 59
+      bwd_minus_fwd:
+        centre_along_pass_mm: 0.0042
+        centre_total_mm: 0.0047
+        width_mm: -0.0073
+        edges_along_pass_mm: [0.0078, 0.0005]

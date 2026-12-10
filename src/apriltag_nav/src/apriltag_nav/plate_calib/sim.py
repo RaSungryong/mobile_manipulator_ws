@@ -48,7 +48,7 @@ def _rotvec(R):
 
 class SimRig(object):
     def __init__(self, T_true, model, chain_err=None, dq_deg=None, sag_mm_per_m2=0.0, noise_mm=0.0,
-                 range_far=13.0, range_near=13.0, seed=0, case_mm=16.5, view=None):
+                 range_far=13.0, range_near=13.0, seed=0, case_mm=16.5, view=None, beam_true_deg=None):
         self.T_true = np.asarray(T_true, dtype=float)             # plate <- arm
         self.T_inv = np.linalg.inv(self.T_true)
         self.model = model
@@ -60,6 +60,9 @@ class SimRig(object):
         self.rng = np.random.RandomState(seed)
         self.case_mm = float(case_mm)
         self.view = view if view is not None else dict(fore_mm=1.2, lateral_mm=-0.8, angle_deg=0.05)
+        # the sensor's REAL beam angle when it differs from the model's (robot.yaml keyence.beam_angle_deg)
+        ang = math.radians(model.beam_angle_deg if beam_true_deg is None else float(beam_true_deg))
+        self.beam_true_ee = np.array([0.0, -math.sin(ang), math.cos(ang)])
         self.q = np.array(HOME_DEG)
         self.sensor_dead = False
         self.blind = False
@@ -144,7 +147,7 @@ class SimRig(object):
         tip = p + R @ self.model.tip_mm
         reach_m = math.hypot(p[0], p[1]) / 1000.0
         tip = tip - np.array([0.0, 0.0, self.sag * reach_m * reach_m])
-        return tip, R @ self.model.beam_ee
+        return tip, R @ self.beam_true_ee
 
     def _sense(self):
         if self.blind:

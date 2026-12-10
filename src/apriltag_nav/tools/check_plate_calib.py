@@ -87,7 +87,10 @@ def run(tag, session, T=None, e2g=None, resume=True, **rig_kw):
 section('1. plate geometry')
 check(float(g.height(-800.0, 300.0)) == 0.0, 'a land reads 0')
 check(float(g.height(-600.0, 300.0)) == -20.0 and float(g.height(-400.0, 1200.0)) == -20.0, 'grooves are 20 deep')
-check(float(g.height(-584.9, 300.0)) == 0.0 and float(g.height(-585.1, 300.0)) == -20.0, 'groove wall at 15 mm from its centre')
+check(float(g.height(-585.1, 300.0)) == -20.0 and float(g.height(-585.0 + g.EDGE_BREAK_R + 0.01, 300.0)) == 0.0,
+      'groove wall at 15 mm from its centre')
+check(-g.EDGE_BREAK_R <= float(g.height(-584.99, 300.0)) < -1.0 and -0.2 < float(g.height(-584.0, 300.0)) < 0.0,
+      'its top edge is rounded over %.1f mm, as the 2026-12-10 probe read it' % g.EDGE_BREAK_R)
 check(not np.isfinite(g.height(420.0, 820.0)), 'a round recess returns nothing')
 check(abs(float(g.height(0.0 + 100.0, 2495.0)) + 5.0) < 1e-9, 'chamfer: 5 mm down at 5 mm past its start')
 check(not np.isfinite(g.height(100.0, 2501.0)) and not np.isfinite(g.height(1200.0, 2400.0)), 'nothing beyond the plate / in a corner notch')
@@ -371,6 +374,81 @@ check(n == 2 and [x['tag_id'] for x in table] == ['106', '119'] and table[0]['se
       'planner table: one row per applied tag, with the session it came from')
 check(os.path.isfile(os.path.join(TMP, 'ideal', 'tag106_raw.csv')) and os.path.isfile(os.path.join(TMP, 'resume', 'tag107_raw_attempt1.csv')),
       'raw files are never overwritten')
+
+# =====================================================================
+section('10. the waveform the robot showed (groove probe, tag 103, 2026-12-10)')
+
+
+def rounded_ns_pass(seed, land, t0=20.0, t1=80.0, step=0.5, near=36.9, wall=67.34, slope=2.0, rng_far=-12.3):
+    """A N-S pass as recorded: land, one shoulder sample, out of range, the far
+    wall's ramp (slope 1 / sin 30 deg) whose top ~1.5 mm reads deeper than the
+    wall line (rounded edge), land."""
+    rng = np.random.RandomState(seed)
+    tt = np.arange(t0, t1 + 1e-9, step)
+    raw, okk = np.full(len(tt), land), np.ones(len(tt), bool)
+    for i, x in enumerate(tt):
+        if near - 0.5 < x <= near:
+            raw[i] = land - 0.4                               # on the rounded near corner
+        elif x > near and slope * (x - wall) < rng_far - land:
+            okk[i] = False                                    # the groove floor is out of range
+        elif x > near and x < wall + 1.4:
+            line = slope * (x - wall)                         # the wall itself
+            rnd = -0.5 * (wall + 1.4 - x) ** 2 / 1.4          # the rounded top: deeper than the line near the land
+            raw[i] = land + min(line if line < -2.2 else min(line, rnd) - 0.3, rnd if x > wall else line)
+    return tt, raw + rng.randn(len(tt)) * 0.04, okk
+
+
+tf, rf, of = rounded_ns_pass(1, -1.61)
+tb, rb, ob = rounded_ns_pass(2, -1.54)
+ef, _ = sv.find_edges(tf, rf, of, 2)
+eb, _ = sv.find_edges(tb[::-1], rb[::-1], ob[::-1], 2)
+check(ef[1].method == 'ramp_fit' and eb[1].method == 'ramp_fit' and abs(ef[1].t - 67.34) < 0.08 and abs(eb[1].t - ef[1].t) < 0.06,
+      'rounded far wall: the wall line from the deep ramp samples, forward %.3f / backward %.3f (true 67.34)' % (ef[1].t, eb[1].t))
+check(ef[0].method == 'step' and abs(ef[0].t - eb[0].t) < 1e-9, 'near edge: in range -> out of range, same sample pair both ways')
+check(abs(ef[1].slope - 2.0) < 0.1, 'the ramp slope is reported (%.2f = 1 / sin of the beam angle)' % ef[1].slope)
+# the rim's chamfer sampled finely outnumbers the land: the land line must not follow it
+tc = np.concatenate([np.arange(0.0, 46.0, 2.0), np.arange(46.0, 64.0, 0.2)])
+rc = np.where(tc < 50.0, 0.0, -1.25 * (tc - 50.0))
+oc = tc < 60.0
+ec, info = sv.find_edges(tc, rc, oc, 1)
+check(ec[0].method == 'ramp_fit' and abs(ec[0].t - 50.0) < 0.05 and abs(info['land_slope']) < 0.01,
+      'a chamfer with more samples than the land: the knee is still at %.2f (land slope %.4f)' % (ec[0].t, info['land_slope']))
+
+REAL = os.path.join(HERE, '..', '..', '..', 'log', 'apriltag_nav', 'plate_calib', 'probe_20261210_204543')
+if os.path.isfile(os.path.join(REAL, 'tag103_raw.csv')):
+    from apriltag_nav.plate_calib import probe as pb
+    rows = st.TagStore(REAL, 103).load_rows(1)
+    rep = pb.analyse_probe(rows, pl.plan_for_tag(103, MAP_TAGS), MODEL, ['x_ns_lo', 'x_ew'])
+    ns, ew = rep['crossings']['x_ns_lo'], rep['crossings']['x_ew']
+    check(all(ns[k]['edges'][1]['method'] == 'ramp_fit' and ns[k]['edges'][0]['method'] == 'step' for k in ('x_ns_lo_fwd', 'x_ns_lo_bwd')),
+          'real record: N-S near edge abrupt, far edge a wall line, in both directions')
+    check(abs(ns['bwd_minus_fwd']['wall_along_pass_mm']) < 0.05,
+          'real record: the far wall found backward is %+.3f mm from forward (was 0.62 mm with the first edge finder)'
+          % ns['bwd_minus_fwd']['wall_along_pass_mm'])
+    check(abs(ew['bwd_minus_fwd']['centre_along_pass_mm']) < 0.05,
+          'real record: E-W groove centre backward - forward %+.3f mm' % ew['bwd_minus_fwd']['centre_along_pass_mm'])
+    wn = [ns[k]['width_mm'] - ns[k]['width_expected_mm'] for k in ('x_ns_lo_fwd', 'x_ns_lo_bwd')]
+    we = [ew[k]['width_mm'] - ew[k]['width_expected_mm'] for k in ('x_ew_fwd', 'x_ew_bwd')]
+    check(max(abs(v) for v in wn) < 0.3 and max(abs(v) for v in we) < 0.55,
+          'real record: widths read %+.2f / %+.2f (N-S) and %+.2f / %+.2f (E-W, 0.5 mm steps) from what they should'
+          % (wn[0], wn[1], we[0], we[1]))
+    bc = rep['beam_check']
+    check(29.0 < bc['from_wall_ramp_deg'] < 33.0 and 29.0 < bc['from_height_steps_deg'] < 33.0,
+          'real record: the beam reads %.1f deg (height steps) and %.1f deg (wall ramp); robot.yaml says %.1f'
+          % (bc['from_height_steps_deg'], bc['from_wall_ramp_deg'], bc['model_deg']))
+else:
+    print('     (the 2026-12-10 probe record is not on disk: real-record checks skipped)')
+
+# a sensor whose beam is not at the model's angle (the probe read ~31 deg, robot.yaml has 37.1)
+o_b, rig_b, plan_b, T_b = run(106, 'beam', beam_true_deg=30.5)
+check(o_b['status'] == 'done', 'beam at 30.5 deg, model at %.1f: tag 106 completes: %s' % (MODEL.beam_angle_deg, o_b.get('reason', '')))
+if o_b['status'] == 'done':
+    dp, dyaw, dtilt = pose_error(o_b['result'], T_b)
+    check(dp < 0.3 and dyaw < 0.01, '  pose error %.3f mm, yaw %.4f deg (the tip rides near the land, so the angle hardly enters)' % (dp, dyaw))
+    bc = o_b['result']['beam_check']
+    check(abs(bc['from_height_steps_deg'] - 30.5) < 1.0 and abs(bc['from_wall_ramp_deg'] - 30.5) < 1.0,
+          '  the result reports it: %.1f deg from height steps, %.1f deg from the wall ramp'
+          % (bc['from_height_steps_deg'], bc['from_wall_ramp_deg']))
 
 shutil.rmtree(TMP, ignore_errors=True)
 print('\n%d ok, %d failed' % (OK[0], FAILED[0]))

@@ -2311,6 +2311,127 @@ Record the *reasoning* and what was *verified*, not a file diff — the diff is 
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
 
+### 2026-12-10 (20:46–21:40) — Plate manual calibration: groove probe run on the robot (tag 103); the edge finder rewritten from the real waveform
+
+The user ran `plate_calib_groove_probe` at tag 103 (20:46–20:57, 527 readings,
+`log/apriltag_nav/plate_calib/probe_20261210_204543/`) — the first time the
+arm moved under this code; it ran to the end with no refusal or stop. First
+point: the plate top was 14.6 mm LOWER than the chain's estimate (found after
+45 mm of stepped descent; the limit is 30 below). 16 surface points all
+settled inside 0.2 mm; plane rms 0.93 mm (max 1.74), 0.23 mm after the
+quadric, the residual falling toward both sides along the lane. The waveform
+is the predicted one (near edge of the N-S groove abrupt, far wall a straight
+ramp, E-W groove symmetric), forward and backward readings agree to 0.1 mm,
+and no reading mixed in-range and out-of-range samples (484 of 484). Two
+things were not predicted:
+
+- **Edges read rounded over ~1.5 mm** (a machined edge break or the spot
+  size — the data cannot tell). The first edge finder fitted the far wall's
+  line through the rounded part too, so the forward pass came out `ramp_fit`
+  and the backward one `step`, 0.63 mm apart on data that agree to 0.1 mm.
+- **The beam reads 29.8° (wall ramp slope 2.01 = 1 / sin) and 32.0° (14
+  height steps on the flat plate), not robot.yaml's 37.1°** (measured
+  2026-09-18 over a mould; the user's own figure then was 60° to the
+  surface). NOT changed — `keyence.beam_angle_deg` is also the scan standoff
+  loop's (O-18, user's decision). Effect on the calibration: 0.04 mm in the
+  simulator, because the tip rides at the land's height.
+
+Changed (`plate_calib/solve.py`, `procedure.py`, `geometry.py`, `sim.py`,
+`probe.py`; summaries in `plate_calib_rig.py`, `plate_calib_tool.py`): a ramp
+edge = a line through the ramp samples deeper than `RAMP_DEEP` 2.5 mm below
+the land, met with the land line (D-24, other samples); an abrupt edge = the
+middle of the last in-range and the first out-of-range sample (D-19 as
+written; it was the land-tolerance boundary); an edge's 3-D point is where
+the beam meets the LOCAL land (`tip − land_reading(t)·beam`), not the fitted
+plane, which is 1–2 mm off locally; the fine pass covers the whole edge (land
+… first out-of-range sample) ± 3 mm; the land line starts from the densest
+level and its slope is capped (`LAND_MAX_SLOPE` 0.06 — a finely sampled rim
+chamfer outnumbered the land and was taken for it). **x and yaw now come from
+the N-S groove's FAR WALL (+ the CAD half width 15 mm), not the middle of its
+two edges** — the near edge is seen where the beam clears the rounded corner,
+~0.6 mm before the wall, which would bias the middle 0.3 mm toward the robot;
+my choice, user confirmation pending (O-17). The result gained `x_source`,
+`groove_widths_expected_mm` (N-S should READ ~30.6–30.75) and `beam_check`.
+The simulator's groove edges are a 1.5 mm radius (`geometry.EDGE_BREAK_R`)
+and `SimRig(beam_true_deg=)` lets the sensor differ from the model. The
+accepted surface-point plan (D-26) is unchanged.
+
+Verified: the real record re-analysed — far wall backward − forward **0.008
+mm** (was 0.63), E-W centre 0.004 mm, N-S width 30.54 / 30.59 mm, E-W 29.5 mm
+(0.5 mm steps); `check_plate_calib.py` 82 → **94** (section 10: the recorded
+waveform shape, the real record when on disk, a 30.5° sensor under a 37.1°
+model; simulated pose error 0.04–0.09 mm, was < 0.15), `check_plate_calib_
+rig.py` 97, `check_tip_tour.py` 20, pyflakes clean. Readings per tag ~430 →
+~520 (about 12 min at the measured 1.1–1.2 s per reading). **Not yet run:
+the calibration itself (`plate_calib_run`)** — next, one tag with
+`STOP_AFTER` 's00' → 's15' → None; plugins reload their modules, no node
+restart. Records: 06 "실제 파형", HANDOVER 4-2, O-17 / O-18.
+
+**Committed and pushed the same night on the user's word** (they continue on
+the lab PC, no ROS). The first push failed — GitHub rejected the token stored
+on the robot PC (`Invalid username or token`) and git erased it from
+`~/.git-credentials`; the user then put a new token in `<ws>/token`
+(git-ignored) and the push went through with it (not stored in the
+credential file). Two commits: the plate-calibration work, and — on the
+user's next word — the KTL work of the same day (another session's, checks
+re-run first: `check_speed_test` 44, `check_ktl_test` 64, the speed plugin
+disarmed). For the commit `plate_calib_groove_probe.py` went back to
+`DRY_RUN = True` / `PLATE_IS_CLEAR = False` (the user had run it with False
+/ True), the waveform plot was copied to `docs/discussions/
+plate_manual_calibration/06_probe_tag103_20261210.png` (png under `log/` is
+ignored), and HANDOVER got a section 0 for the lab-PC session.
+
+### 2026-12-10 — Plate manual calibration: the robot side built (Rig adapter, groove probe, two Scripts-tab plugins) — the arm has NOT moved yet
+
+User, after the offline half was pulled onto the robot PC: "docs/discussions/plate_manual_calibration/HANDOVER.md
+읽고 이어서 진행해줘". HANDOVER §5 steps 1, 3, 4 are done and the tool for step 2 exists; nothing was run on
+the arm, because the next step needs the mould and the six cross tags off the plate and that is the user's to do.
+`check_plate_calib.py` 81 on the robot PC's Python 3.8; `catkin_make` not needed (the devel space resolves
+`apriltag_nav.plate_calib` from the source tree) and not run.
+
+- **`robot_ui/plate_calib_rig.py`**: `BridgeRig` = `procedure.Rig` over the bridge (`/arm/move_cart`,
+  `/arm/move_joint`, `/arm/state`, `/arm/standoff_state`, own read-only subscription to
+  `/front_cam/tag_detections`), `run_calibration`, `run_groove_probe`, preflight, dry run. Rules it holds, each from
+  an earlier finding: targets go out `physical=False` (the result is solved through the URDF FK of the recorded
+  joints, so the "fixed" tool orientation must be that model's; costs ~10 mm of approach accuracy, inside the
+  plan's 35 mm margins); a reading is the median of 7 sensor values RECEIVED after the arm rested, with the joints
+  read before and after and required to agree to 0.005 deg, and a missing arm state / sensor value ABORTS the tag
+  instead of being reported as "far" (the first descent answers "far" by going down); the body-clearance rule
+  (flange below the base plane only at >= 0.65 m reach) is checked along every straight segment, and a segment
+  that breaks it is flown over at flange z +50 mm; from the folded home the arm goes home -> READY joints (the
+  pre-12-10 home) -> MoveCart to above the first point -> straight down, and back the same way, because the
+  folded home's direct path to the plate side has never been checked; an operator stop (plugin Stop, STOP ALL =
+  a move answered "cancelled", e-stop) moves nothing afterwards. Preflight refuses unless `PLATE_IS_CLEAR` was
+  set True in the plugin file (mould + cross tags off - the script cannot see them), lift 0, no e-stop, executor
+  idle, sensor alive.
+- **`plate_calib/probe.py`** (pure, runs in the simulator): the V-05 experiment - the tag's surface points, then
+  dense forward and backward passes over one N-S groove and the tag's E-W groove / short edge; per pass width,
+  how each edge was found, backward-minus-forward centre; every row's note carries the individual sensor values
+  behind the reading (count, in range / far / near, min, max, the out-of-range value); a PNG of reading vs
+  position (cv2 - matplotlib is not installed here).
+- **`procedure.py`**: `stop_after` (stop after a step with the tip raised, recorded like a cancel, so the next
+  run resumes - my stand-in for the design's "confirm each step on the first run", since a plugin has no input
+  channel; O-16), and a move that failed because the operator stopped it is `cancelled`, not `failed`.
+- Plugins `plate_calib_groove_probe.py`, `plate_calib_run.py` (defaults `DRY_RUN = True`, `PLATE_IS_CLEAR =
+  False`, `STOP_AFTER = 's00'`); they reload `apriltag_nav.paths` and the plate_calib modules, so the web node
+  started before the pull needs NO restart. `tools/plate_calib_live_check.py` listens only.
+
+Verified offline: new `src/robot_ui/tools/check_plate_calib_rig.py` **97** (a fake bridge answers the arm
+commands with the simulator's arm and plate and plays task_executor for GOTO: tags 106 / 119 / 100 / 132 / 145
+end to end with the planted pose back to 0.5 mm / 0.03 deg; every commanded path - straight or
+joint-interpolated - inside the flange bounds, case >= 10 mm off the plate, joint-interpolated moves above the
+base plane; stop_after then resume, and a stop_after naming a step the tag lacks refused before the GOTO; front_cam view changed -> started over with the raw kept; cancelled move /
+plugin Stop -> nothing moves after, next tag not driven to; sensor silent -> failed, never "far", arm home;
+probe report + plot; the reading rules), `check_plate_calib.py` 81, `check_tip_tour.py` 20, both plugins through
+the real `PluginRunner` in dry-run mode with a pre-pull `paths` module, pyflakes clean. **Live, read-only**
+(robot on dock 500, arm at home): `/arm/state` 10 Hz with 0.0004 deg of joint noise, sensor 30 Hz, out of
+range arrives as -100000 / `far`, one `read()` 0.35 s, front_cam at-rest view repeats to 0.01 mm and 0.013 deg
+(frames raised 15 -> 30 for the angle), chain vs nominal plan 9-38 mm over the work tags (zone C largest).
+**Not verified on hardware: any motion** - the READY -> above-first-point MoveCart on the real controller
+(the simulator's IK branch is an assumption), MoveL steps of 0.2 mm, the real groove waveform. Next: the user
+clears the plate, then `plate_calib_groove_probe` on one tag with a hand on the e-stop (HANDOVER §5 has the
+procedure and what to watch). Docs updated: HANDOVER §1 / 4-1 / 5 / 8, README, 03, 04 (O-15 extended, O-16).
+
 ### 2026-12-10 — Blind recovery: a command that starts between two tags drives back onto the one toward its destination — not yet driven
 
 User asked whether a GOTO 105 arriving during GOTO 108 → 112 drops the old move and goes

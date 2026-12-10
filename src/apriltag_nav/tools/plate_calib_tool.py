@@ -91,8 +91,14 @@ def cmd_show(a):
         if r:
             q = r['quality']
             print('   ' + fmt_pose(r['pose']))
-            print('   plane rms %.3f mm (%d points)   groove widths %s   recheck %s mm   y from %s' % (
-                q['plane_rms_mm'], r['plane']['n_points'], q['groove_widths_mm'], q['recheck_dz_mm'], r['y_source']))
+            print('   plane rms %.3f mm (%d points)   groove widths %s (should read %s)   recheck %s mm' % (
+                q['plane_rms_mm'], r['plane']['n_points'], q['groove_widths_mm'],
+                q.get('groove_widths_expected_mm', 'CAD 30.0'), q['recheck_dz_mm']))
+            print('   x from %s; y from %s' % (r.get('x_source', 'the groove centre'), r['y_source']))
+            b = r.get('beam_check') or {}
+            if 'from_height_steps_deg' in b or 'from_wall_ramp_deg' in b:
+                print('   beam angle: model %.1f deg; this tag reads %s (height steps) / %s (wall ramp) deg' % (
+                    b['model_deg'], b.get('from_height_steps_deg', '-'), b.get('from_wall_ramp_deg', '-')))
             if data.get('front_cam_moved'):
                 print('   front_cam moved during the measurement: %s' % data['front_cam_moved'])
             for prob in q.get('problems') or []:
