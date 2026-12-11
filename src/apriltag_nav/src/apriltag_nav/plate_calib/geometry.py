@@ -10,16 +10,19 @@ X_EDGE, Y_EDGE = 1250.0, 2500.0          # half extents of the top slab
 CHAMFER = 10.0                           # 45 deg chamfer around the top face
 NS_GROOVES = (-600.0, -300.0, 0.0, 300.0, 600.0)   # x of the grooves along y
 EW_GROOVES = (-1200.0, 0.0, 1200.0)                # y of the grooves along x
-GROOVE_HALF_W = 15.0
+# Wall-to-wall groove width (below the chamfer).  The CAD says 30.0; the user
+# measured it on the plate 2026-12-11: "about 29.5, a little under 30, more
+# than 29" - not a precise figure.  x comes from the far wall of a N-S groove
+# and this half width (solve.py), so +-0.25 mm of width is +-0.13 mm of x
+# (opposite in sign for the two sides of a plate).
+GROOVE_HALF_W = 14.75
 GROOVE_DEPTH = 20.0
-# The top edges of the real grooves are not sharp (the CAD's are).  The
-# 2026-12-10 groove probe at tag 103 read them rounded over ~1.5 mm: the far
-# wall's ramp leaves its straight line ~2 mm below the land and meets the land
-# ~1.4 mm outside the wall; an E-W edge reads 0.1 / 0.4 / >1.1 mm deep at
-# 1.0 / 0.5 / 0 mm from the wall.  A machined edge break or the laser spot's
-# own size (~1.4 mm) - that data cannot tell which; modelled as a radius.
+# The top edges of the grooves carry a machined 45 deg chamfer the CAD does not
+# have (user, measured 2026-12-11: the slanted face is 1.9-2 mm long, on the
+# N-S and the E-W grooves alike), i.e. ~1.4 mm wide and ~1.4 mm deep.  The
+# 2026-12-10 groove probe at tag 103 had read the same ~1.4 mm width.
 # 0 = the CAD's sharp edge.
-EDGE_BREAK_R = 1.5
+EDGE_CHAMFER = 1.4                       # mm, leg of the 45 deg chamfer
 RECESSES = tuple((sx * 420.0, sy * 820.0) for sx in (-1, 1) for sy in (-1, 1))
 RECESS_R = 70.0
 NOTCH_X, NOTCH_Y = 185.0, 235.0          # corner notches
@@ -44,9 +47,9 @@ def height(x, y):
         a = np.minimum(a, np.abs(y - yg) - GROOVE_HALF_W)
     g = a < 0
     h[g] = -GROOVE_DEPTH
-    if EDGE_BREAK_R > 0:
-        brk = (a >= 0) & (a < EDGE_BREAK_R)
-        h[brk] = -(EDGE_BREAK_R - np.sqrt(EDGE_BREAK_R ** 2 - (EDGE_BREAK_R - a[brk]) ** 2))
+    if EDGE_CHAMFER > 0:
+        brk = (a >= 0) & (a < EDGE_CHAMFER)
+        h[brk] = -(EDGE_CHAMFER - a[brk])
     for cx, cy in RECESSES:
         h[np.hypot(x - cx, y - cy) < RECESS_R] = _HOLE
     d = np.maximum(np.abs(x) - (X_EDGE - CHAMFER), np.abs(y) - (Y_EDGE - CHAMFER))

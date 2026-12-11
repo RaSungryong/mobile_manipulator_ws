@@ -2326,6 +2326,204 @@ Record the *reasoning* and what was *verified*, not a file diff — the diff is 
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
 
+### 2026-12-11 — Plate calibration: the groove edges DO carry a machined chamfer (user, measured ~1.9–2 mm); `RAMP_DEEP` 2.5 → 3.0
+
+User, continuing on the robot PC after all (probe set up for tag 104): the
+N-S and E-W groove edges all have a chamfer of about 1.9–2 mm by their
+measurement — the CAD has none, and the 12-10 entry could not tell a
+machined edge from the spot size. Recorded in the discussion folder (05,
+06 "실제 파형"); which dimension the 1.9–2 mm is (leg, depth or face) is
+open (O-19): the 12-10 waveform fits ~1.4 mm wide x 1.6–2 deep, a 2 mm
+FACE of a 45 deg chamfer would be exactly that, a 2 mm leg would make the
+N-S width read 31.2 where 30.5–30.6 was measured. Nothing in the motion or
+in x / yaw depends on it (x comes from the far wall's line); only the
+"should read" width and the simulator's edge shape do. One constant
+followed: a 2 mm deep chamfer is 2.3 mm of reading at a 30 deg beam, so
+`solve.RAMP_DEEP` 2.5 sat right on it — now 3.0 (tag 103's wall moves
+0.015 mm; backward − forward still 0.01 mm). `check_plate_calib.py` 94, `check_plate_calib_rig.py` 97 after all of the day's changes.
+Seen in `/arm/state`: `rpc_last_stall GetActualTCPPose 14.8 s at 11:27` —
+the arm link dropped again this morning; a drop during a calibration
+freezes the move ~13 s and a reading without a fresh arm state fails the
+tag (safe; run again). Not committed.
+
+**Then the user settled it: the 2 mm is the FACE of a 45 deg chamfer**, so
+~1.4 mm wide and ~1.4 mm deep (O-19 closed) — what the waveform read.
+Still to do, after the user's tag 104 run (no code edits while they run):
+the simulator's edge shape (a 1.5 mm radius now) and the "should read"
+width as a 45 deg chamfer (near-edge lead = leg x tan(beam)). New O-20:
+the wall-to-wall groove width has not been measured, and x is "far wall −
+CAD half width" — the 103 waveform leans 0.5–1 mm narrower than 30 (within
+its 0.5 mm sampling); asked the user for a caliper reading.
+
+**And the width (user, same morning): "not exactly 30 — about 29.5; a little
+under 30, more than 29", not a precise figure.** With no run in progress,
+applied: `geometry.GROOVE_HALF_W` 15.0 → **14.75**, the edge model a 45 deg
+chamfer (`EDGE_CHAMFER` 1.4, replacing the 1.5 mm radius), `near_edge_lead`
+= leg x tan(beam). Both measurements fit the 12-10 record: E-W out-of-range
+span 29.49 / 29.50 mm (should read 29.5), N-S 30.53 / 30.58 (should read
+30.3 at a 30.5 deg beam, 30.56 at the configured 37.1). The width's
++-0.25 mm is +-0.13 mm of x, opposite in sign on the two sides of a plate;
+a better figure only needs the constant changed and a re-solve from the raw
+files. The accepted surface-point plan (D-26) is unchanged.
+
+**Tag 104 probed (user, 12:02–12:13, `probe_20261211_120211`, 527 readings):
+the 103 result again.** Far wall backward − forward −0.002 mm, E-W centre
+−0.010 mm, N-S width 30.65 (should read 30.3–30.6), beam 31.8 / 29.8 deg
+(103: 32.0 / 29.7 — O-18 stands on two tags now), plate 14.1 mm below the
+chain's estimate (103: 14.7), plane rms 0.97 mm, 0.33 after the quadric,
+with nearly the same quadric coefficients. The SAME E-W groove spot read
+29.5 from 103 and 30.0 from 104: at 0.5 mm steps the width comes in 0.5 mm
+units, so it lies between — consistent with the user's "about 29.5". Two
+findings:
+
+- **The first attempt (12:00) failed on the arm's Ethernet link**: kernel
+  `enp2s0 NIC Link is Down` 12:01:12 → Up 12:01:23 (the fourth drop in 16
+  minutes: 11:45, 11:57, 11:59, 12:01), the adapter waited 3 s for a valid
+  `/arm/state`, failed the tag and — the arm not being tool-down by its
+  stale state — left it low over the first point. Now
+  `RigOptions.state_warn_s` 3 / `state_timeout_s` **30**: it logs `no valid
+  /arm/state … arm link drop? nothing is moving; waiting` and goes on when
+  the state returns. `check_plate_calib_rig.py` 97 → **99**.
+- **The base moves a little while the arm measures**: front_cam's at-rest
+  view of tag 104 before vs after differs 0.45 mm lateral / 0.053 deg (103:
+  0.22 mm / 0.0004 deg; at rest the view repeats to 0.01 mm / 0.013 deg).
+  0.05 deg is 0.9 mm at 1 m of reach, far above the 0.01 mm repeatability,
+  and it exceeds the resume tolerance (0.5 mm / 0.05 deg). When it moved is
+  not known; proposed: record the front_cam view at every step end (O-21).
+
+Not a link problem, seen in the same log: `TimedRPC` reports every MoveL /
+MoveJ over 2 s as a stall (`rpc_stall_count` 30) — the long transfer moves
+of this procedure are legitimately that long. Left as is.
+`plate_calib_run` has still never been run.
+
+**Then (user: "단계마다 front_cam 값 기록하는 거 넣어줘") — the view after
+every step.** `procedure.TagRun._note_view` reads the rig's at-rest
+front_cam view when a step (a surface point, a crossing; in the probe a
+pass) is done and appends it to the tag yaml's `front_cam_steps` (step,
+stamp, fore / lateral / angle and their change since the run's start); the
+end writes `front_cam_drift` (largest change per axis with its step, and the
+step with the largest change from the one before — where the base moved).
+One log line per step, one warning when the change passes the resume
+tolerance; recorded only, the measurement goes on and nothing is corrected.
+`Config.view_every_step` (True; plugin `CONFIG = {'view_every_step':
+False}` turns it off); a resumed run keeps the earlier views. About 1 s per
+step, ~25 s per tag. `check_plate_calib.py` 94 → **101** (a view per step in
+plan order, a 0.6 mm shift planted between two steps named in the summary,
+one warning, the pose unchanged, off-switch, resume), `check_plate_calib_
+rig.py` 99. Plugins reload the modules; no node restart.
+
+**First real calibration (user, 12:41–12:50, `plate_calib/20261211/tag104`,
+516 readings, no stop).** Two refused starts first: the plugin had
+`STOP_AFTER = 'None'` (the text) — now read as None. Result, arm base in the
+plate frame: **x −1597.67, y −805.28, z 586.55 mm, yaw −89.592°, roll
++0.037°, pitch +0.152°**; vs the nominal plan (+12.3, −5.3, +14.6) mm /
++0.41°; **vs the chain's own estimate at that arrival (+4.1, +3.2, +14.6)
+mm / −0.61°** — 0.6° is ~10 mm at 1 m of reach, the size of error this
+calibration is meant to replace (one tag). Recheck of the first point
+0.07 mm, plane rms 0.98 → 0.31 mm after the quadric, wall lines from 23 / 26
+points (±0.003 / 0.005 mm), N-S widths 30.64 / 30.98 (should read 30.3–30.6;
+0.33 mm apart, cause open), E-W out-of-range span 29.90 mm at 0.2 mm steps —
+an upper bound of the wall-to-wall width (the reading is lost before the
+wall), compatible with the user's ~29.5. Nothing applied.
+
+- **The "base moves" finding is a LEAN, not a slide** (the per-step
+  front_cam record): the view sits +0.2…+0.5 mm lateral from the
+  arm-at-home view from the first step on, does not grow, and is back at
+  home (−0.08 / +0.04 mm at home before the two runs, +0.37 / +0.51 with
+  the arm out); the angle wanders between 0 and −0.06° with the arm's
+  position. Read as the chassis tilting ~0.08° under the arm's weight over
+  the plate (inference) — the same loaded state a scan has. The warning
+  compared against the at-home view and fired on it; `Config.view_warn_mm`
+  / `view_warn_deg` 1.0 / 0.10 now.
+- **Same stop, 40 min apart (probe vs calibration), the GOTO's re-align in
+  between:** the N-S wall 0.32 mm and the E-W centre 0.78 mm from where the
+  probe had them (a base yaw change of ~0.03°), plane tilt equal to 0.002°.
+  front_cam's at-home view changed 0.12 mm / 0.076° and predicts 1.6–1.8 mm
+  — 2–5x too much, so correcting arrivals from the front_cam difference
+  (O-12 option B) did not hold at this size. One sample.
+
+`check_plate_calib.py` 101, `check_plate_calib_rig.py` 99 after the day's
+last edits. Not committed.
+
+**Tags 105 and 106 calibrated (user, 13:15–13:36, same session `20261211`;
+a probe at 105 at 13:03 first).** Both ran to the end (524 / 525 readings).
+105: x −1599.30, y −393.02, z 586.31 mm, yaw −89.504°; 106: x −1599.35,
+y +6.08, z 584.61 mm, yaw −89.792°, pitch −0.36°. Probe vs calibration at
+105 on the SAME stop, no drive between: N-S groove 0.03 mm, plane height
+0.03 mm, E-W centre 0.5 mm (two "step" edges at 0.5 / 0.2 mm sampling).
+Nothing applied. Two findings, both open:
+
+- **The along-lane position jumps 12–15 mm where the E-W groove used
+  changes (O-22).** Arm base moved 104 → 105 by 412.3 mm by the
+  calibration, 397 mm by odom (map 401.9); 105 → 106, both on the y = 0
+  groove, 399.1 vs 400. 103 → 104 (both y = −1200, 103 from its probe with
+  the chain's yaw) also fits. So the arm sees the y = −1200 and y = 0
+  grooves ~1185–1190 mm apart, not 1200: either the as-built pitch differs
+  from the CAD or the URDF is 12–15 mm off across 0.8 m of lateral span
+  (the same-groove comparisons over 0.4 m each say the first; the September
+  hand_cam map calibration's 104 / 105 seam says only 5–8 mm). Cannot be
+  settled from the records — asked the user for a tape measurement between
+  the two grooves. Until then the y of 104 and of 105 / 106 are not on one
+  datum. Measured − chain: 104 (+4.1, +3.2, +14.6) mm / −0.61°, 105 (+3.5,
+  +15.9, +14.3) / −0.26°, 106 (+2.5, +13.5, +12.6) / −0.27°.
+- **At 106 the base really turned 0.19° during the measurement (O-23)** —
+  not the lean: front_cam +1.16 mm / +0.10° as soon as the arm went out,
+  growing to +2.0 mm / +0.19° over the ten minutes and still there with the
+  arm back home (0.19° x the 0.55 m lens lever = 1.8 mm). The arrival align
+  had commanded +0.29° and +0.17°, the base settled at −0.21 / −0.15° and
+  was accepted inside the 0.2° band; read as that unexecuted turn
+  releasing while the arm moved (inference). The two N-S crossings that
+  set yaw are 0.001° apart, so the result is the pose AFTER the turn,
+  0.17–0.19° (3 mm at 1 m) from the arrival pose. Proposed, not built:
+  re-align or wait for front_cam to hold still before measuring when the
+  align took two passes or left more than 0.1°; a scan has the same
+  exposure.
+
+Also: 104 was solved with the half width 15.0, 105 / 106 with 14.75
+(0.25 mm of x; a re-solve from the raw file aligns them). Beam 31–33° /
+30° on all three. The higher N-S crossing reads 0.27–0.39 mm wider than
+the lower one at every tag (cause open). Records: 06 "태그 105, 106
+캘리브레이션", O-22, O-23.
+
+**Then the user taped the E-W groove pitch: y = −1200 ↔ y = 0 is exactly
+1200 mm — so it is the ARM MODEL, and the September joint offsets fix it.**
+The same raw files re-solved in memory with `config/tf/arm_joint_offsets.yaml`
+(J2 −0.341, J3 −0.529, J4 −0.051, J5 −0.134, J6 −0.496°) in the FK, distances
+taken to floor level (the arm base origin is 652 mm up a column that leans
+with the floor: the pitch differs 0.19° / 0.32° between the stops, 2–4 mm):
+
+| | 104 → 105 | 105 → 106 | plane rms |
+|---|---|---|---|
+| odom / map.yaml | 397 / 401.9 | 400 / 400.3 | |
+| URDF alone (what the calibration uses) | 410.1 | 395.4 | 0.92–0.98 mm |
+| with the September offsets | 400.5 | 400.7 | 0.52–0.57 mm |
+
+Two independent data sets (hand_cam on the A0 sheet in September, the
+Keyence on the plate today) point the same way. Mechanism: wrong J2 / J3
+zeros are a reach error, and a stop that sees its E-W groove on the arm's
++x side (104) gets its y pushed the opposite way from one that sees it on
+the −x side (105); a stop that sees it straight ahead (106, 103) barely
+moves. With the offsets tag 104 reads x −1599.64, y −802.08, z 588.40,
+yaw −89.430°, roll −0.67° (URDF: −1597.67, −805.28, 586.55, −89.592,
++0.04). Fitting J2 / J3 to flatness alone gives −0.66 / +0.10° (plane rms
+0.22–0.27 mm) but distances of 404.7 / 398.3 — flatness does not separate
+the two joints. **Consequence: the design's premise "the planner uses the
+same URDF, so the model error cancels" (D-03, V-08) does not hold for y —
+it holds near the bearing the E-W groove was seen at and is ~10 mm off on
+the other side.** Decision pending (O-22): offsets in BOTH the calibration
+model and the planner URDF (my recommendation), or accept ±5 mm of y.
+Nothing on the robot changed. Code, analysis only:
+`sensor.SensorModel(dq_deg=)` (None = the URDF, bit for bit),
+`plate_calib_tool.py armmodel SESSION [--dq config|j1,..,j6]` (solves in
+memory with both models, prints poses, plane rms and stop-to-stop distances
+at arm-base and floor level; writes nothing), `check_plate_calib.py` 101 →
+**108** (section 12: a simulated arm with J2 / J3 zeros off measured at
+104 and 105 — URDF solve puts the two stops' distance > 4 mm off, the
+offset solve within 0.5 mm, pose error < 0.3 mm, plane flat again).
+Predicted test for the next robot session: tag 107 sees the y = 0 groove on
+the +x side, so URDF should read 106 → 107 about 10 mm SHORT of the drive
+record and the offsets within 1–3 mm. Lab-PC handover: HANDOVER §0-1.
+
 ### 2026-12-10 (20:46–21:40) — Plate manual calibration: groove probe run on the robot (tag 103); the edge finder rewritten from the real waveform
 
 The user ran `plate_calib_groove_probe` at tag 103 (20:46–20:57, 527 readings,

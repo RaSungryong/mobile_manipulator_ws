@@ -87,10 +87,11 @@ def run(tag, session, T=None, e2g=None, resume=True, **rig_kw):
 section('1. plate geometry')
 check(float(g.height(-800.0, 300.0)) == 0.0, 'a land reads 0')
 check(float(g.height(-600.0, 300.0)) == -20.0 and float(g.height(-400.0, 1200.0)) == -20.0, 'grooves are 20 deep')
-check(float(g.height(-585.1, 300.0)) == -20.0 and float(g.height(-585.0 + g.EDGE_BREAK_R + 0.01, 300.0)) == 0.0,
-      'groove wall at 15 mm from its centre')
-check(-g.EDGE_BREAK_R <= float(g.height(-584.99, 300.0)) < -1.0 and -0.2 < float(g.height(-584.0, 300.0)) < 0.0,
-      'its top edge is rounded over %.1f mm, as the 2026-12-10 probe read it' % g.EDGE_BREAK_R)
+WALL = -600.0 + g.GROOVE_HALF_W                      # the wall of the x = -600 groove on the plate-centre side
+check(float(g.height(WALL - 0.1, 300.0)) == -20.0 and float(g.height(WALL + g.EDGE_CHAMFER + 0.01, 300.0)) == 0.0,
+      'groove wall at %.2f mm from its centre (user-measured width ~%.1f, CAD 30.0)' % (g.GROOVE_HALF_W, 2 * g.GROOVE_HALF_W))
+check(abs(float(g.height(WALL + 0.01, 300.0)) + g.EDGE_CHAMFER) < 0.02 and abs(float(g.height(WALL + 0.7, 300.0)) + 0.7) < 1e-6,
+      'its top edge is a 45 deg chamfer, %.1f mm legs (user-measured: the face is ~2 mm)' % g.EDGE_CHAMFER)
 check(not np.isfinite(g.height(420.0, 820.0)), 'a round recess returns nothing')
 check(abs(float(g.height(0.0 + 100.0, 2495.0)) + 5.0) < 1e-9, 'chamfer: 5 mm down at 5 mm past its start')
 check(not np.isfinite(g.height(100.0, 2501.0)) and not np.isfinite(g.height(1200.0, 2400.0)), 'nothing beyond the plate / in a corner notch')
@@ -276,12 +277,15 @@ ref, _, _, T = run(107, 'resume_ref')
 part, rig_a, _, _ = run(107, 'resume', cancel_after_reads=300)
 check(part['status'] == 'cancelled' and 0 < len(st.TagStore(os.path.join(TMP, 'resume'), 107).done_steps()) < len(pl.plan_for_tag(107, MAP_TAGS).steps()),
       'cancelled mid-tag: status cancelled, some steps done')
+n_kept = len(st.TagStore(os.path.join(TMP, 'resume'), 107).load_rows())    # readings of the steps the first pass finished
 other, _, _, _ = run(108, 'resume')                                  # another tag in the same session
 before = open(os.path.join(TMP, 'resume', 'tag108.yaml')).read()
 cont, rig_b, _, _ = run(107, 'resume')
 check(cont['status'] == 'done' and cont['attempt'] == 1 and 'resumed' in cont['note'], 'same base position: continues (%s)' % cont.get('note'))
-check(rig_b.n_reads < rig_a.n_reads + rig_b.n_reads and rig_b.n_reads < 0.6 * ref['n_readings'],
-      'the second pass re-read only what was left (%d of %d readings)' % (rig_b.n_reads, ref['n_readings']))
+# the step that was under way when the run was cut is repeated in full; the finished steps are not
+check(n_kept > 100 and abs(rig_b.n_reads - (ref['n_readings'] - n_kept)) <= 15,
+      'the second pass re-read only what was left (%d readings; %d of %d were kept from the first pass)'
+      % (rig_b.n_reads, n_kept, ref['n_readings']))
 d = max(abs(cont['result']['pose'][k] - ref['result']['pose'][k]) for k in ('x_mm', 'y_mm', 'z_mm'))
 check(d < 0.25, 'resumed result equals an uninterrupted run within %.3f mm' % d)
 steps = [x['step'] for x in st.TagStore(os.path.join(TMP, 'resume'), 107).load_rows()]
@@ -449,6 +453,83 @@ if o_b['status'] == 'done':
     check(abs(bc['from_height_steps_deg'] - 30.5) < 1.0 and abs(bc['from_wall_ramp_deg'] - 30.5) < 1.0,
           '  the result reports it: %.1f deg from height steps, %.1f deg from the wall ramp'
           % (bc['from_height_steps_deg'], bc['from_wall_ramp_deg']))
+
+# =====================================================================
+section('11. front_cam view after every step (O-21)')
+plan_v = pl.plan_for_tag(106, MAP_TAGS)
+T_v = true_pose(plan_v.stop)
+rig_v = sim.SimRig(T_v, MODEL, chain_err=sim.pose_T(12.0, -9.0, 6.0, 0.4), noise_mm=0.01)
+calls, base_view = [0], dict(rig_v.view)
+
+
+def moving_view():
+    """The base shifts 1.2 mm / 0.03 deg between the views after s06 and after s07."""
+    calls[0] += 1                      # call 1 = the start of the run, call k + 1 = after the k-th step
+    v = dict(base_view)
+    if calls[0] >= 9:
+        v['lateral_mm'] += 1.2
+        v['angle_deg'] += 0.03
+    return v
+
+
+rig_v.front_cam_view = moving_view
+out_v = pr.run_tag(rig_v, os.path.join(TMP, 'views'), plan_v, MODEL)
+fs = out_v.get('front_cam_steps') or []
+check(out_v['status'] == 'done' and [e['step'] for e in fs] == plan_v.steps() and calls[0] == len(plan_v.steps()) + 2,
+      'one view per step, in the plan\'s order (%d steps; + the start and the end)' % len(fs))
+check(fs[6]['step'] == 's06' and fs[6]['d_lateral_mm'] == 0.0 and abs(fs[7]['d_lateral_mm'] - 1.2) < 1e-9
+      and abs(fs[-1]['d_angle_deg'] - 0.03) < 1e-9, 'each view carries its change since the start of the run')
+dr = out_v.get('front_cam_drift') or {}
+check(abs(dr.get('max_lateral_mm', 0) - 1.2) < 1e-9 and dr.get('max_lateral_mm_at') == 's07'
+      and dr.get('largest_step_change_at') == 's07', 'the summary names the step the base moved at: %s' % pr.drift_line(out_v))
+check(sum('BASE HAS MOVED' in l for l in rig_v.logs) == 1 and sum('front_cam vs start' in l for l in rig_v.logs) == len(fs),
+      'logged after every step; the warning comes once')
+dp, dyaw, _ = pose_error(out_v['result'], T_v)
+check(dp < 0.15 and abs(out_v['front_cam_moved']['lateral_mm'] - 1.2) < 1e-9,
+      'the measurement itself goes on unchanged (pose %.3f mm); after - before still reported' % dp)
+rig_q = sim.SimRig(T_v, MODEL, noise_mm=0.01)
+out_q = pr.run_tag(rig_q, os.path.join(TMP, 'views_off'), plan_v, MODEL, cfg=pr.Config(view_every_step=False))
+check(out_q['status'] == 'done' and not out_q.get('front_cam_steps') and out_q.get('front_cam_drift') is None,
+      'view_every_step False: no per-step views')
+p1, _, _, _ = run(107, 'views_resume', cancel_after_reads=300)
+n1 = len(p1.get('front_cam_steps') or [])
+p2, _, _, _ = run(107, 'views_resume')
+st2 = [e['step'] for e in p2.get('front_cam_steps') or []]
+check(p1['status'] == 'cancelled' and 0 < n1 < len(st2) and st2 == pl.plan_for_tag(107, MAP_TAGS).steps(),
+      'a resumed run keeps the earlier views and adds the rest (%d + %d, none twice)' % (n1, len(st2) - n1))
+
+# =====================================================================
+section('12. joint zero offsets in the sensor model (analysis switch; tags 104-106, 2026-12-11, O-22)')
+DQ = [0.0, -0.34, -0.53, 0.0, 0.0, 0.0]
+m0 = sensor.SensorModel(dq_deg=np.zeros(6))
+q_t = [-70.0, -75.0, 95.0, -110.0, -90.0, 20.0]
+check(np.allclose(m0.tip(q_t), MODEL.tip(q_t), atol=1e-9) and np.allclose(m0.beam(q_t), MODEL.beam(q_t), atol=1e-12),
+      'dq None and dq 0 are the same model')
+m_dq = sensor.SensorModel(dq_deg=DQ)
+check(2.0 < np.linalg.norm(m_dq.tip(q_t) - MODEL.tip(q_t)) < 30.0,
+      'J2 / J3 offsets of -0.34 / -0.53 deg move the tip %.1f mm at this pose' % np.linalg.norm(m_dq.tip(q_t) - MODEL.tip(q_t)))
+# two neighbouring stops that take y from DIFFERENT E-W grooves (104: y = -1200 on one side of the arm,
+# 105: y = 0 on the other), same true pose error at both, an arm whose zeros are off by DQ
+res = {}
+for tag in (104, 105):
+    out_j, _, plan_j, T_j = run(tag, 'dq_pair', dq_deg=DQ, seed=tag)
+    rows_j = st.TagStore(os.path.join(TMP, 'dq_pair'), tag).load_rows()
+    res[tag] = (out_j, sv.solve_tag(rows_j, plan_j, m_dq, None, sv.LAND_TOL), T_j)
+ok12 = all(r[0]['status'] == 'done' for r in res.values())
+check(ok12, 'both stops measured with the mis-zeroed arm')
+if ok12:
+    true_d = res[105][2][1, 3] - res[104][2][1, 3]
+    d_urdf = res[105][0]['result']['pose']['y_mm'] - res[104][0]['result']['pose']['y_mm']
+    d_dq = res[105][1]['pose']['y_mm'] - res[104][1]['pose']['y_mm']
+    check(abs(d_urdf - true_d) > 4.0, 'solved with the URDF alone the distance between the two stops is %+.1f mm off '
+          '(the two y values are biased in opposite directions)' % (d_urdf - true_d))
+    check(abs(d_dq - true_d) < 0.5, 'solved with the offsets it is right to %.2f mm' % abs(d_dq - true_d))
+    e_dq = max(pose_error(res[t][1], res[t][2])[0] for t in res)
+    e_urdf = max(pose_error(res[t][0]['result'], res[t][2])[0] for t in res)
+    check(e_dq < 0.3 < e_urdf, 'pose error %.2f mm with the offsets, %.1f mm without' % (e_dq, e_urdf))
+    check(all(res[t][1]['plane']['rms_mm'] < 0.5 * res[t][0]['result']['plane']['rms_mm'] for t in res),
+          'the flat plate reads flat again: plane rms %s -> %s mm' % (
+              ['%.2f' % res[t][0]['result']['plane']['rms_mm'] for t in res], ['%.2f' % res[t][1]['plane']['rms_mm'] for t in res]))
 
 shutil.rmtree(TMP, ignore_errors=True)
 print('\n%d ok, %d failed' % (OK[0], FAILED[0]))

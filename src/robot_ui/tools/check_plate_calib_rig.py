@@ -159,7 +159,8 @@ class FakeBridge(object):
 
     def arm_snapshot(self):
         R, p = self._fk(self.q)
-        return dict(state='idle', busy=False, tcp_pose=list(p) + rpy_of(R), pose_valid=True,
+        return dict(state='idle', busy=False, tcp_pose=list(p) + rpy_of(R),
+                    pose_valid=time.time() >= getattr(self, 'link_down_until', 0.0),
                     joints=[float(v) for v in self.q], motion_seq=self.seq, result_message='', result_success=True)
 
     def arm_move_cart(self, pose, vel=30.0, acc=50.0, timeout=60.0, linear=True, physical=False):
@@ -470,6 +471,25 @@ def main():
         check(side == sn.SIDE_OK and abs(raw + 3.0 / model.cos_beam) < 0.5, '3 mm above the surface reads about -3.8',
               '(%s, %s)' % (raw, rig.last_read_note))
         check(np.max(np.abs(np.asarray(j) - bridge.q)) < 1e-9, 'the joints returned are the arm\'s')
+        # the arm's Ethernet link drops (no valid pose for a while): the reading waits, says so, and goes on
+        rig.o.state_warn_s, rig.o.state_timeout_s = 0.3, 3.0
+        bridge.link_down_until = time.time() + 1.2
+        t0 = time.time()
+        j2, raw2, side2 = rig.read()
+        check(side2 == sn.SIDE_OK and abs(raw2 - raw) < 0.05 and 1.0 < time.time() - t0 < 2.5
+              and any('arm link drop?' in l for l in logs) and any('is back after' in l for l in logs),
+              'a 1.2 s arm-state outage is waited out, logged, and the reading is the same',
+              '(%.2f s, raw %s)' % (time.time() - t0, raw2))
+        bridge.link_down_until = time.time() + 60.0
+        try:
+            rig._t_move_end = time.time()
+            rig.read()
+            check(False, 'an outage longer than the limit still aborts')
+        except Exception as e:
+            check(type(e).__name__ == 'Abort' and 'no valid /arm/state' in str(e), 'an outage longer than the limit still aborts', '(%s)' % e)
+        bridge.link_down_until = 0.0
+        rig.o.state_warn_s, rig.o.state_timeout_s = 1.0, 1.0
+        time.sleep(0.2)
         rig.move_tip([tip[0], tip[1], true_top[2] - 14.0 * model.cos_beam])
         j, raw, side = rig.read()
         check(side == sn.SIDE_NEAR, 'too close is reported as near', '(%s %s)' % (side, rig.last_read_note))

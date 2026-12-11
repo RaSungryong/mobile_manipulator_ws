@@ -84,6 +84,12 @@ class Config(object):
     plane_min_points = 4       # surface points before the plane predicts heights
     resume_tol_mm = 0.5        # front_cam view "unchanged" (O-14: proposal, not confirmed by the user)
     resume_tol_deg = 0.05
+    view_every_step = True     # record front_cam's at-rest view of the drive tag after every step (O-21):
+                               # the base was seen to move 0.45 mm / 0.05 deg during a run (tag 104, 2026-12-11)
+    view_warn_mm = 1.0         # say so once when a step's view is this far from the start-of-run view.
+    view_warn_deg = 0.10       # Above the normal wander: with the arm out over the plate the view sits
+                               # 0.3-0.5 mm / up to 0.06 deg from the arm-at-home view and comes back
+                               # (tag 104 calibration, 2026-12-11) - the chassis leaning, not sliding
 
     def __init__(self, **kw):
         for k, v in kw.items():
@@ -118,6 +124,18 @@ def same_view(a, b, cfg):
             and abs(a['angle_deg'] - b['angle_deg']) <= cfg.resume_tol_deg)
 
 
+def drift_line(data):
+    """One line on how far the front_cam view wandered during a run (from a
+    tag's yaml content), or None when it was not recorded."""
+    d = (data or {}).get('front_cam_drift')
+    if not d:
+        return None
+    return ('front_cam during the run (%d views): fore %+.2f mm (at %s), lateral %+.2f mm (at %s), angle %+.3f deg (at %s); '
+            'largest change between two steps at %s'
+            % (d['n_views'], d['max_fore_mm'], d['max_fore_mm_at'], d['max_lateral_mm'], d['max_lateral_mm_at'],
+               d['max_angle_deg'], d['max_angle_deg_at'], d['largest_step_change_at']))
+
+
 class TagRun(object):
     def __init__(self, rig, store, plan, model, cfg=None, edge_to_groove_mm=None, lift_mm=0.0, stop_after=None):
         self.rig, self.store, self.plan, self.model = rig, store, plan, model
@@ -132,6 +150,9 @@ class TagRun(object):
         self.plane = None          # (n, c) once enough surface points exist
         self.n_moves = 0
         self.n_reads = 0
+        self.views = []            # front_cam view after each step (dicts; d_* = change since the start)
+        self._view0 = None
+        self._view_warned = False
 
     # ------------------------------------------------------------ primitives
     def _check_cancel(self):
@@ -200,6 +221,58 @@ class TagRun(object):
                 self._move([self.pos[0], self.pos[1], zt])
         except (Abort, Cancelled):
             pass
+
+    # ------------------------------------------------- front_cam per step
+    def _note_view(self, step):
+        """front_cam's at-rest view of the drive tag right after `step`, with
+        its change since the start of the run.  Recorded, not acted on: it
+        shows WHEN the base moves during a measurement and by how much."""
+        if not self.cfg.view_every_step:
+            return
+        v = self.rig.front_cam_view()
+        e = dict(step=step, stamp=st.now_stamp())
+        if v:
+            e.update(fore_mm=round(float(v['fore_mm']), 3), lateral_mm=round(float(v['lateral_mm']), 3),
+                     angle_deg=round(float(v['angle_deg']), 4))
+            b = self._view0
+            if b:
+                e.update(d_fore_mm=round(v['fore_mm'] - b['fore_mm'], 3),
+                         d_lateral_mm=round(v['lateral_mm'] - b['lateral_mm'], 3),
+                         d_angle_deg=round(v['angle_deg'] - b['angle_deg'], 4))
+                self.rig.log('[plate_calib] tag %d: after %s front_cam vs start: fore %+.2f, lateral %+.2f mm, angle %+.3f deg'
+                             % (self.store.tag, step, e['d_fore_mm'], e['d_lateral_mm'], e['d_angle_deg']))
+                if not self._view_warned and (max(abs(e['d_fore_mm']), abs(e['d_lateral_mm'])) > self.cfg.view_warn_mm
+                                              or abs(e['d_angle_deg']) > self.cfg.view_warn_deg):
+                    self._view_warned = True
+                    self.rig.log('[plate_calib] tag %d: the BASE HAS MOVED since the start of this run (more than '
+                                 '%.1f mm / %.2f deg) - recorded, the measurement goes on'
+                                 % (self.store.tag, self.cfg.view_warn_mm, self.cfg.view_warn_deg))
+        else:
+            e['seen'] = False
+        self.views.append(e)
+        self.store.update(front_cam_steps=self.views)
+
+    def _view_summary(self):
+        """Largest change of the front_cam view during the run and the step it was first reached at."""
+        seen = [e for e in self.views if 'd_lateral_mm' in e]
+        if not seen:
+            return None
+        out = dict(n_views=len(seen))
+        for key, name in (('d_fore_mm', 'fore_mm'), ('d_lateral_mm', 'lateral_mm'), ('d_angle_deg', 'angle_deg')):
+            worst = max(seen, key=lambda e: abs(e[key]))
+            out['max_' + name] = worst[key]
+            out['max_' + name + '_at'] = worst['step']
+        # the largest change between two consecutive steps: where the base moved
+        jump, at = 0.0, None
+        prev = dict(d_lateral_mm=0.0, d_angle_deg=0.0, d_fore_mm=0.0)
+        for e in seen:
+            j = max(abs(e['d_lateral_mm'] - prev['d_lateral_mm']), abs(e['d_fore_mm'] - prev['d_fore_mm']),
+                    abs(e['d_angle_deg'] - prev['d_angle_deg']) * 10.0)        # 0.1 deg counts like 1 mm
+            if j > jump:
+                jump, at = j, e['step']
+            prev = e
+        out['largest_step_change_at'] = at
+        return out
 
     # ------------------------------------------------------------ surface
     def _first_descent(self, step, x, y, z_chain, plate_xy):
@@ -346,6 +419,9 @@ class TagRun(object):
                 if archived:
                     note += '; earlier readings kept in %s' % archived.split('/')[-1]
                 self.attempt += 1
+        self._view0 = view if not resumed else (prev.get('front_cam_before') or view)
+        self.views = list(prev.get('front_cam_steps') or []) if resumed else []
+        self.views = [e for e in self.views if e.get('step') in done]     # a half-done step is measured again
         if not resumed:
             self.store.write(dict(tag=self.store.tag, session=self.store.session))
             self.store.update(plate=self.plan.stop.plate, zone=self.plan.stop.zone, attempt=self.attempt,
@@ -382,6 +458,7 @@ class TagRun(object):
                     self._crossing(plan.crossing(step))
                 self.store.mark_done(self.attempt, step)
                 self.rig.log('[plate_calib] tag %d: %s done' % (self.store.tag, step))
+                self._note_view(step)
                 if self.stop_after and step == self.stop_after and step != plan.steps()[-1]:
                     raise Paused(step)
             self._retreat()
@@ -397,7 +474,8 @@ class TagRun(object):
                              lateral_mm=round(view_after['lateral_mm'] - before['lateral_mm'], 3),
                              angle_deg=round(view_after['angle_deg'] - before['angle_deg'], 4))
             return self.store.update(status=STATUS_DONE, finished_at=st.now_stamp(), front_cam_after=view_after,
-                                     front_cam_moved=moved, n_readings=len(rows), result=result)
+                                     front_cam_moved=moved, front_cam_drift=self._view_summary(),
+                                     n_readings=len(rows), result=result)
         except Paused as e:
             self._retreat()
             self.rig.log('[plate_calib] tag %d: stopped after %s as asked (stop_after); run again to continue'

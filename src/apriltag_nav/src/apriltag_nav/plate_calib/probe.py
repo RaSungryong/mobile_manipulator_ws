@@ -87,6 +87,7 @@ class ProbeRun(pr.TagRun):
                 self._surface_point(i)
                 self.store.mark_done(self.attempt, s)
                 self.rig.log('[plate_calib probe] tag %d: %s done' % (self.store.tag, s))
+                self._note_view(s)
             if self.plane is None:
                 raise pr.Abort('no plate plane after %d surface point(s) (%d settled; they must not lie on one line)'
                                % (n_surf, len(self._surface_rows())))
@@ -103,11 +104,13 @@ class ProbeRun(pr.TagRun):
                     self._dense_pass(cr, name, seq)
                     self.store.mark_done(self.attempt, name)
                     self.rig.log('[plate_calib probe] tag %d: %s done (%d readings)' % (self.store.tag, name, len(seq)))
+                    self._note_view(name)
             self._retreat()
             rows = self.store.load_rows(self.attempt)
             report = analyse_probe(rows, plan, self.model, names, self.cfg.land_tol)
             return self.store.update(status=pr.STATUS_DONE, finished_at=st.now_stamp(),
-                                     front_cam_after=self.rig.front_cam_view(), n_readings=len(rows), probe=report)
+                                     front_cam_after=self.rig.front_cam_view(), front_cam_drift=self._view_summary(),
+                                     n_readings=len(rows), probe=report)
         except pr.Cancelled:
             return self.store.update(status=pr.STATUS_CANCELLED, reason='cancelled by the operator')
         except (pr.Abort, sv.SolveError, KeyError) as e:

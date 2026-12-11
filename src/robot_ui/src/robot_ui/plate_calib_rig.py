@@ -72,7 +72,9 @@ class RigOptions(object):
     n_samples = 7              # sensor values per reading (median)
     min_samples = 3
     sample_timeout_s = 2.0     # no sensor value for this long = abort
-    state_timeout_s = 3.0      # no valid /arm/state for this long = abort
+    state_warn_s = 3.0         # no valid /arm/state for this long: say so and keep waiting
+    state_timeout_s = 30.0     # ... for this long = abort.  The arm's Ethernet link drops for ~12 s several
+                               # times an hour; a 3 s limit failed a tag on it (tag 104, 2026-12-11 12:01)
     joint_tol_deg = 0.005      # joints before / after the samples must agree within this
     rest_tries = 4
     alive_age_s = 1.0          # sensor_alive(): a value newer than this
@@ -230,16 +232,26 @@ class BridgeRig(object):
     # ----------------------------------------------------------------- read
     def _wait_arm(self, after, what):
         """Joints of the first valid, idle /arm/state received after `after`."""
-        deadline = time.time() + self.o.state_timeout_s
+        t0 = time.time()
+        deadline = t0 + self.o.state_timeout_s
+        warn_at = t0 + min(self.o.state_warn_s, self.o.state_timeout_s)
+        warned = False
         while True:
             with self._lock:
                 a = self._arm
             if a is not None and a[0] > after and a[2] and not a[3]:
+                if warned:
+                    self.ctx.log('[plate_calib] /arm/state is back after %.1f s: going on' % (time.time() - t0))
                 return a
             if self.cancelled():
                 raise pr.Cancelled()
-            if time.time() > deadline:
+            now = time.time()
+            if now > deadline:
                 raise pr.Abort('no valid /arm/state within %.0f s (%s)' % (self.o.state_timeout_s, what))
+            if not warned and now > warn_at:
+                warned = True
+                self.ctx.log('[plate_calib] no valid /arm/state for %.0f s (%s) - arm link drop? nothing is moving; '
+                             'waiting up to %.0f s' % (now - t0, what, self.o.state_timeout_s))
             time.sleep(0.01)
 
     def _wait_samples(self, after):
@@ -586,11 +598,16 @@ def _result_lines(out):
                      % (b['model_deg'], b.get('from_height_steps_deg', '-'), b.get('from_wall_ramp_deg', '-')))
     if out.get('front_cam_moved'):
         lines.append('front_cam, after - before: %s' % out['front_cam_moved'])
+    if pr.drift_line(out):
+        lines.append(pr.drift_line(out))
     lines += ['! ' + x for x in q.get('problems') or []]
     return lines
 
 
 def run_calibration(ctx, o, view_fn=None):
+    # STOP_AFTER typed as the text 'None' (or left blank) means "the whole tag", like None
+    if isinstance(o.stop_after, str) and o.stop_after.strip().lower() in ('', 'none', 'null', 'no', 'false'):
+        o.stop_after = None
     tags_map = _map_tags()
     if o.dry_run:
         return dry_run(ctx, o, tags_map)
@@ -686,6 +703,8 @@ def run_groove_probe(ctx, o, view_fn=None):
         if out.get('probe'):
             for line in pb.summary_lines(out['probe']):
                 ctx.log('   ' + line)
+        if pr.drift_line(out):
+            ctx.log('   ' + pr.drift_line(out))
         rows = st.TagStore(sdir, tag).load_rows()
         png = pb.plot_probe(rows, plan, crossings, os.path.join(sdir, 'tag%d_probe.png' % tag), out.get('probe'))
         if png:

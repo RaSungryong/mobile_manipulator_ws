@@ -6,6 +6,7 @@
     plate_calib_tool.py simulate TAG [--session S]   run the procedure in the simulator (a dry run of the pipeline)
     plate_calib_tool.py show SESSION                 status, pose and quality of every tag of a session
     plate_calib_tool.py solve SESSION [TAG ...]      solve again from the raw files
+    plate_calib_tool.py armmodel SESSION [TAG ...]   URDF vs joint zero offsets on the same raw files (writes nothing)
     plate_calib_tool.py diff SESSION TAG             what applying the tag would change
     plate_calib_tool.py apply SESSION TAG [--yes]    put the tag's result into the applied file (only that tag)
     plate_calib_tool.py export PLATE                 write the planner table from the applied file
@@ -101,6 +102,8 @@ def cmd_show(a):
                     b['model_deg'], b.get('from_height_steps_deg', '-'), b.get('from_wall_ramp_deg', '-')))
             if data.get('front_cam_moved'):
                 print('   front_cam moved during the measurement: %s' % data['front_cam_moved'])
+            if pr.drift_line(data):
+                print('   ' + pr.drift_line(data))
             for prob in q.get('problems') or []:
                 print('   ! ' + prob)
 
@@ -121,6 +124,66 @@ def cmd_solve(a):
             continue
         print('tag %d: %s%s' % (p.stop.tag, fmt_pose(out['result']['pose']),
                                 '   (edge-to-groove %.2f mm from tag %d)' % (e2g, src) if src else ''))
+
+
+ARM_BASE_ABOVE_FLOOR_MM = 652.0     # arm base origin above the floor at lift 0 (tf_chain design tz)
+
+
+def _parse_dq(text):
+    """'config' = config/tf/arm_joint_offsets.yaml (also when disabled there),
+    or six comma-separated degrees."""
+    if text == 'config':
+        from apriltag_nav import tf_chain
+        return np.asarray(tf_chain.load_joint_offsets(require_enabled=False), dtype=float)
+    v = [float(x) for x in text.split(',')]
+    if len(v) != 6:
+        raise SystemExit('--dq takes "config" or six comma-separated degrees (J1..J6)')
+    return np.asarray(v, dtype=float)
+
+
+def cmd_armmodel(a):
+    """The same raw files solved with the planner URDF and with joint zero
+    offsets, IN MEMORY (the session files are not touched).  What to read:
+    the plane rms (a flat plate must read flat) and the distance between
+    consecutive stops of a lane, which the drive record knows independently
+    (odom 'traveled', map.yaml spacing).  The 'floor' column takes the lean of
+    the 652 mm column between the floor and the arm base out, so that it can
+    be compared with a distance driven on the floor.  O-22."""
+    d = session_dir(a.session)
+    tags_map = map_tags()
+    todo = sorted(a.tags or st.list_session_tags(d))
+    base = sensor.SensorModel.from_config()
+    models = [('URDF', None)] + [('dq %s' % t, _parse_dq(t)) for t in (a.dq or ['config'])]
+    plans = {t: pl.plan_for_tag(t, tags_map) for t in todo}
+    rows = {t: st.TagStore(d, t).load_rows() for t in todo}
+    for label, dq in models:
+        model = sensor.SensorModel(beam_angle_deg=base.beam_angle_deg, tip_mm=base.tip_mm, dq_deg=dq)
+        print('%s%s' % (label, '' if dq is None else '   J1..J6 %s deg' % np.round(dq, 3).tolist()))
+        res = {}
+        for t in todo:
+            try:
+                res[t] = sv.solve_tag(rows[t], plans[t], model, None, sv.LAND_TOL)
+            except sv.SolveError as e:
+                print('   tag %d: NOT solved: %s' % (t, e))
+                continue
+            r = res[t]
+            w = r['quality']['groove_widths_mm']
+            print('   tag %d  %s   plane rms %.2f mm   widths %s' % (
+                t, fmt_pose(r['pose']), r['plane']['rms_mm'], ' '.join('%s %.2f' % (k, v) for k, v in w.items())))
+        done = [t for t in todo if t in res]
+        for t0, t1 in zip(done[:-1], done[1:]):
+            s0, s1 = plans[t0].stop, plans[t1].stop
+            if s0.zone != s1.zone:
+                continue
+            p0, p1 = res[t0]['pose'], res[t1]['pose']
+            dist = float(np.hypot(p1['x_mm'] - p0['x_mm'], p1['y_mm'] - p0['y_mm']))
+            # y of the point on the floor under the arm base: the column leans with the pitch
+            # (arm z in the plate frame has the y component sin(yaw) sin(pitch) for R = Rz Ry Rx)
+            f0, f1 = [q['y_mm'] - ARM_BASE_ABOVE_FLOOR_MM * np.sin(np.radians(q['yaw_deg'])) * np.sin(np.radians(q['pitch_deg']))
+                      for q in (p0, p1)]
+            m0, m1 = tags_map[t0], tags_map[t1]
+            print('   %d -> %d   arm base %.1f mm   along the lane at floor level %.1f mm   map.yaml tag spacing %.1f mm' % (
+                t0, t1, dist, abs(f1 - f0), float(np.hypot(m1['x'] - m0['x'], m1['y'] - m0['y'])) * 1000.0))
 
 
 def _result(a):
@@ -167,6 +230,9 @@ def main():
     s = sub.add_parser('simulate'); s.add_argument('tag', type=int); s.add_argument('--session'); s.set_defaults(fn=cmd_simulate)
     s = sub.add_parser('show'); s.add_argument('session'); s.set_defaults(fn=cmd_show)
     s = sub.add_parser('solve'); s.add_argument('session'); s.add_argument('tags', nargs='*', type=int); s.set_defaults(fn=cmd_solve)
+    s = sub.add_parser('armmodel'); s.add_argument('session'); s.add_argument('tags', nargs='*', type=int)
+    s.add_argument('--dq', action='append', help='"config" (default) or six comma-separated degrees; repeatable')
+    s.set_defaults(fn=cmd_armmodel)
     s = sub.add_parser('diff'); s.add_argument('session'); s.add_argument('tag', type=int); s.set_defaults(fn=cmd_diff)
     s = sub.add_parser('apply'); s.add_argument('session'); s.add_argument('tag', type=int)
     s.add_argument('--yes', action='store_true'); s.set_defaults(fn=cmd_apply)

@@ -12,6 +12,12 @@ tip, positive = the surface is closer than the tip, negative = further
 FK is the planner URDF's with NO joint offsets: the planner builds its joint
 paths with the same model, so a result expressed through it is what the
 planner needs (repeatability, not absolute accuracy - D-01).
+
+`dq_deg` (default None = the rule above) adds joint ZERO offsets, FK(q + dq):
+an ANALYSIS switch, added 2026-12-11 after tags 104-106 showed the URDF alone
+puts the along-lane position 10 mm apart across two stops where the
+September offsets (config/tf/arm_joint_offsets.yaml) agree with the drive
+record to 1-3 mm (O-22).  Nothing on the robot uses it.
 """
 import math
 
@@ -21,21 +27,22 @@ SIDE_OK, SIDE_FAR, SIDE_NEAR = 'ok', 'far', 'near'
 
 
 class SensorModel(object):
-    def __init__(self, beam_angle_deg=37.1, tip_mm=(0.12, -251.96, 223.0), chain=None):
+    def __init__(self, beam_angle_deg=37.1, tip_mm=(0.12, -251.96, 223.0), chain=None, dq_deg=None):
         self.beam_angle_deg = float(beam_angle_deg)
         self.tip_mm = np.asarray(tip_mm, dtype=float)
         a = math.radians(self.beam_angle_deg)
         self.beam_ee = np.array([0.0, -math.sin(a), math.cos(a)])   # unit, flange frame
         self.cos_beam = math.cos(a)
         self._chain = chain
+        self.dq_deg = None if dq_deg is None else np.asarray(dq_deg, dtype=float).reshape(6)
 
     @classmethod
-    def from_config(cls, chain=None):
+    def from_config(cls, chain=None, dq_deg=None):
         """Beam angle from robot.yaml, tip from tf_chain.yaml (the applied T_ee2tip)."""
         from apriltag_nav import paths, tf_chain
         cfg = paths.load_config()
         beam = float((cfg.get('keyence') or {}).get('beam_angle_deg', 37.1))
-        return cls(beam_angle_deg=beam, tip_mm=tf_chain.tip_offset_mm(), chain=chain)
+        return cls(beam_angle_deg=beam, tip_mm=tf_chain.tip_offset_mm(), chain=chain, dq_deg=dq_deg)
 
     @property
     def chain(self):
@@ -46,7 +53,7 @@ class SensorModel(object):
 
     def flange(self, joints_deg):
         """(R 3x3, p mm) of the flange in the arm base frame."""
-        T = self.chain.fk_flange(joints_deg)
+        T = self.chain.fk_flange(joints_deg) if self.dq_deg is None else self.chain.fk_flange(joints_deg, dq_deg=self.dq_deg)
         return T[:3, :3], T[:3, 3] * 1000.0
 
     def tip(self, joints_deg):

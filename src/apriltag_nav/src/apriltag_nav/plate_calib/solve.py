@@ -9,8 +9,8 @@ Edges (D-19, D-24, D-28), as the 2026-12-10 groove probe showed them.  `t` is
 the TIP's position along the pass.  A reading is "land" when it is in range
 and within `land_tol` of a straight line fitted to the land readings of that
 same pass (not an absolute level - the base may be tilted and the fitted
-plane is 1-2 mm off locally).  The top ~1.5 mm of every groove edge reads
-rounded (geometry.EDGE_BREAK_R), so the first not-land sample is not the edge:
+plane is 1-2 mm off locally).  Every groove edge has a ~1.4 mm 45 deg chamfer
+(geometry.EDGE_CHAMFER), so the first not-land sample is not the edge:
 
   * a RAMP (the beam climbs the far wall of a N-S groove, or runs down the
     rim's chamfer): a straight line through the ramp samples DEEPER than
@@ -23,10 +23,10 @@ rounded (geometry.EDGE_BREAK_R), so the first not-land sample is not the edge:
 An edge's 3-D point is where the beam meets the LOCAL land at that t
 (tip - land_reading(t) * beam), so it does not depend on the fitted plane.
 
-x comes from the far WALL of the N-S groove (x = groove -+ the CAD half
-width), not from the middle of its two edges: the near edge is seen where the
-beam clears the rounded corner, ~0.4 R before the wall, which would pull the
-middle ~0.3 mm toward the robot.  When a crossing has no wall line the middle
+x comes from the far WALL of the N-S groove (x = groove -+ the half width,
+geometry.GROOVE_HALF_W), not from the middle of its two edges: the near edge
+is seen where the beam clears the chamfer, leg x tan(beam) ~0.8-1.1 mm before
+the wall, which would pull the middle ~0.5 mm toward the robot.  When a crossing has no wall line the middle
 is used and the result says so.
 """
 import math
@@ -39,7 +39,9 @@ from .sensor import SIDE_OK
 LAND_TOL = 0.5            # mm, land / not-land (D-23, D-28)
 LAND_MAX_SLOPE = 0.06     # mm of reading per mm of pass a land may show (3.4 deg of leftover tilt)
 MIN_GROOVE_GAP = 10.0     # mm, a narrower non-land run is not the groove
-RAMP_DEEP = 2.5           # mm of reading below the land: only deeper ramp samples define a wall line
+RAMP_DEEP = 3.0           # mm of reading below the land: only deeper ramp samples define a wall line.
+                          # The grooves' chamfer is ~2 mm (user, measured 2026-12-11) = 2.3 mm of reading
+                          # at a 30 deg beam; 2.5 (2026-12-10) sat right on it
 RAMP_MIN_POINTS = 3
 RAMP_MIN_SPAN = 0.4       # mm of t
 RAMP_MAX_RMS = 0.3        # mm of reading
@@ -259,15 +261,15 @@ def analyse_crossing(rows, model, n_edges, land_tol=LAND_TOL):
 
 
 def near_edge_lead(beam_angle_deg):
-    """How far before the near wall of a N-S groove the beam clears the rounded
-    corner and the reading goes out of range (mm): the ray tangent to a radius
-    R leaning `beam_angle` toward the groove."""
-    a = math.radians(beam_angle_deg)
-    return g.EDGE_BREAK_R * (1.0 - (1.0 - math.sin(a)) / math.cos(a))
+    """How far before the near wall of a N-S groove the reading goes out of
+    range (mm): the beam leans `beam_angle` into the groove and stays on the
+    45 deg chamfer only until its hit point reaches the wall, i.e. while the
+    tip is more than leg * tan(angle) short of it."""
+    return g.EDGE_CHAMFER * math.tan(math.radians(beam_angle_deg))
 
 
 def expected_width(kind, wall_index, beam_angle_deg):
-    """The width a crossing should READ for the CAD's 30 mm groove."""
+    """The width a crossing should READ for a groove 2 * GROOVE_HALF_W wide."""
     w = 2.0 * g.GROOVE_HALF_W
     return w + near_edge_lead(beam_angle_deg) if kind == 'ns' and wall_index is not None else w
 
@@ -372,7 +374,7 @@ def solve_tag(rows, plan, model, edge_to_groove_mm=None, land_tol=LAND_TOL):
     if use_wall:
         side = 1.0 if float(ex @ (lvl(lo['wall']) - lvl(lo['centre']))) > 0 else -1.0
         x_o = xg + side * g.GROOVE_HALF_W - float(ex @ c_lo)
-        x_source = 'far wall of the N-S groove (wall line) and the CAD half width'
+        x_source = 'far wall of the N-S groove (wall line) and the groove half width %.2f mm' % g.GROOVE_HALF_W
     else:
         x_o = xg - float(ex @ c_lo)
         x_source = 'middle of the N-S groove edges (no wall line in both crossings)'
