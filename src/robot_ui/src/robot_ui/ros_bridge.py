@@ -267,7 +267,7 @@ class RosBridge:
         # Latest /robot_pose (mobile_node, once per tag arrival — after the
         # stop align, at rest), for scripts that put the arm at a WORLD
         # point through transform_world_to_arm the way a pose-mode scan
-        # does (plugins/tip_over_ref_tag.py). Not latched upstream, so it is
+        # does (robot_ui/tip_check.py). Not latched upstream, so it is
         # kept here from the moment the bridge exists; snapshot only, no
         # signal — poll via robot_pose_snapshot() and check `id`/`stamp`.
         self._pose_lock = threading.Lock()

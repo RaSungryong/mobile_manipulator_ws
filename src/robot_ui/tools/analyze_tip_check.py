@@ -6,7 +6,8 @@ session's Basler frames (2026-09-28).
 
     python3 analyze_tip_check.py log/apriltag_nav/tip_check/<ts>_<name>/
 
-Every point of a touch session (tip_touch_ref_tag / tip_touch_cross_tags)
+Every point of a touch session (the tip_touch_cross_tags plugin; also the
+2026-09-22 records of tip_touch_ref_tag, a plugin deleted 2026-12-15)
 ends with a Basler frame taken at the Keyence standoff with the tip on the
 target. A 20 mm tag36h11 marker lies on the target (the cross tag's
 centre), so the frame shows the tip's real landing error: the image centre

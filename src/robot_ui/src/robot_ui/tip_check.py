@@ -3,9 +3,14 @@
 """
 Tip-over-reference-tag sequences (robot_ui operator scripts, 2026-09-22).
 
-The two plugins `tip_over_ref_tag.py` (hover 30 mm above cross tag 0) and
-`tip_touch_ref_tag.py` (tip on the tag, Keyence standoff, LED capture)
-share this module: per round, per base stop tag
+The plugin `tip_touch_cross_tags.py` (the tip-error tour) runs this
+sequence, and ktl_test / plate_calib_rig reuse its helpers. Written for two
+plugins of 2026-09-22 that the user deleted on 2026-12-15 (git has them):
+`tip_over_ref_tag.py` (hover 30 mm above cross tag 0 from stops 102 / 103 /
+104: standoff=False, capture=False) and `tip_touch_ref_tag.py` (tip on the
+tag, Keyence standoff, LED capture, one target for every stop) — both forms
+are still what Settings without `targets` gives. Per round, per base stop
+tag
 
     GOTO <tag>              task_executor homes the arm, drives, aligns
     /robot_pose             the stop pose mobile_node computed at rest

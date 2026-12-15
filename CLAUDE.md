@@ -2371,6 +2371,31 @@ Record the *reasoning* and what was *verified*, not a file diff — the diff is 
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
 
+### 2026-12-15 — robot_ui plugins: four unused scripts deleted by the user; mentions brought in line
+
+User asked what each script in `src/robot_ui/plugins/` is for, then deleted
+the four named as unneeded (git has them): `grid_capture.py` (the 08-27
+example: a 3 x 2 grid of Basler captures + Ra around the current pose),
+`find_cross_tags.py` (09-03 diagnostic: sweep the arm to find where plate 2's
+cross tags are — the 3.900 m centre has been settled since), and
+`tip_over_ref_tag.py` / `tip_touch_ref_tag.py` (the 09-22 hover / touch runs
+on cross tag 0 from stops 102 / 103 / 104, covered by
+`tip_touch_cross_tags.py`). Nothing imported them. **Kept on purpose:**
+`robot_ui/tip_check.py` (the remaining tip plugin, `ktl_test` and
+`plate_calib_rig` use it — its `Settings` still gives both deleted forms),
+`tip_touch_cross_tags.py` (`check_tip_tour.py` imports it; the tool for
+re-checking tip accuracy after the tag layout change), the three `ktl_*`
+and two `plate_calib_*` plugins, and `map_calibration.py` / `locate_tag.py`
+(duplicates of Calibration-tab buttons — `locate_tag` alone has
+`AUTO_ALIGN`; the user's call, both still named in the path_tag_locator
+README / guide). Mentions updated: `tip_check.py` and `analyze_tip_check.py`
+docstrings, a `ros_bridge.py` comment, `tip_touch_cross_tags.py`'s
+docstring, and the row for the two tip plugins removed from
+`tag_layout_revision/07_apply_plan_kr.md` A4 (one file less to renumber).
+Work Log entries of 09-22 / 09-28 / 10-06 keep the old names as history.
+`check_tip_tour.py` 20. Plugins are discovered from the directory per
+refresh, so no node restart.
+
 ### 2026-12-15 — Tag layout revision: plan only (floor seams read from the DWG and measured in front_cam photos; three candidate layouts) — nothing applied
 
 User: the tag layout must be redone, but only after the KTL test; for now a plan. Rules given: lane-end

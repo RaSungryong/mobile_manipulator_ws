@@ -120,7 +120,6 @@ O-14 (경로 파일 이름에 배치 판 표시를 넣어 코드로 막을지)�
 | 파일 | 내용 |
 |---|---|
 | `src/robot_ui/plugins/ktl_repeatability.py`, `ktl_localization.py`, `src/robot_ui/src/robot_ui/ktl_test.py` | 105 / 106, 102 ~ 111. 공인시험이 끝난 뒤라 기본값만 고치면 된다 |
-| `src/robot_ui/plugins/tip_touch_ref_tag.py`, `tip_over_ref_tag.py` | 102, 103, 104 에서 십자 태그 0 으로 |
 | `src/path_tag_locator/config/locator.yaml` | `tag_b_id: 105` |
 | `src/robot_ui/web/index.html`, `src/robot_ui/src/robot_ui/main_window.py` | GOTO / locate 입력의 기본값 105, 범위 100 ~ 150, 안내문의 102 / 103 |
 | `src/apriltag_nav/tools/make_plate2_paths.py` | 정반 1 태그 → 정반 2 짝을 "같은 y 의 D / E 태그" 로 찾는다. 새 배치에서는 번호 + 20 이 되고 y 가 정확히 같으므로 그대로 동작할 것이다. 확인만 한다 |

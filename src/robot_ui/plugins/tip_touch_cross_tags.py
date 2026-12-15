@@ -4,9 +4,8 @@
 Operator script: tip on the paired CROSS TAG from every plate-1 drive tag
 (user request, 2026-09-28) — the tip-error tour.
 
-Per drive tag, in STOP_TAGS order (same sequence as tip_touch_ref_tag.py,
-robot_ui.tip_check): GOTO <tag> → world -> arm transform from THAT stop's
-/robot_pose → MoveCart 0.20 m above the cross tag this drive tag is paired
+Per drive tag, in STOP_TAGS order (the sequence is robot_ui.tip_check):
+GOTO <tag> → world -> arm transform from THAT stop's /robot_pose → MoveCart 0.20 m above the cross tag this drive tag is paired
 with → MoveL down to 1 mm above its top face → record → Keyence standoff →
 record → Basler frame with the VISION lamp → MoveL up → next tag.
 
