@@ -18,15 +18,19 @@ The Rig (duck-typed; see class Rig for the contract):
     front_cam_view() -> dict|None  {fore_mm, lateral_mm, angle_deg} of the drive
                                    tag at rest (D-27)
     cancelled() -> bool            operator stop
+    wait(seconds)                  optional: a cancel-aware pause (default time.sleep)
     log(text)
 
-Sequence (06_measurement_plan_kr.md): first point by a stepped descent from
+Sequence (06_measurement_plan_kr.md): the start gate (O-23: arm out, the base
+must hold still), first point by a stepped descent from
 above (D-34), surface points, groove crossings along the fitted plane (D-28),
 a re-read of the first point, solve.  Every reading is written to the tag's
 raw file as it is taken, and every finished step is marked, so an interrupted
 tag resumes at the first unfinished step - but only when front_cam still sees
 the drive tag where it was (D-32); otherwise that tag starts over.
 """
+import time
+
 import numpy as np
 
 from . import solve as sv
@@ -74,6 +78,10 @@ class Config(object):
     seek_step = 2.0            # local search when a later point arrives out of range
     seek_max = 10.0            #   before the plane is known (only the last height to go by)
     seek_max_plane = 4.0       #   once the plane predicts the height
+    pre_plane_above = 6.0      # until the plane is known a new point is approached this far ABOVE the last
+                               # point's height and read down from there: the plate's slope in the command
+                               # frame is not known yet (robot, 2026-12-11: arrival up to 5 mm too close at
+                               # s03; simulator with 1 deg of slope: case 5 mm from the plate)
     settle_max_down = 12.0     # a settle never takes the tip further down than this from where it started
     plane_min_spread = 0.15    # the surface points must not be near-collinear (2nd / 1st singular value)
     min_surface_points = 6     # fewer settled surface points than this fails the tag
@@ -90,6 +98,20 @@ class Config(object):
     view_warn_deg = 0.10       # Above the normal wander: with the arm out over the plate the view sits
                                # 0.3-0.5 mm / up to 0.06 deg from the arm-at-home view and comes back
                                # (tag 104 calibration, 2026-12-11) - the chassis leaning, not sliding
+
+    # --- start gate (O-23).  At tag 106 (2026-12-11) the base turned 0.10 deg / 1.2 mm the moment the arm went
+    # out and 0.09 deg more while it moved about, so the surface points and the crossings were taken at
+    # different base poses.  The size of the arrival's align residual did not predict it (tag 103 arrived at
+    # -0.20 deg and stayed put).  So the gate tests the thing itself: arm out over the first point, swing to
+    # the far end of the surface points and back, and front_cam must read the same before and after.
+    start_gate = True
+    gate_wait_s = 2.0          # arm at rest this long before each gate view
+    gate_still_mm = 0.20       # "the same": fore / lateral change of the view over one swing ...
+    gate_still_deg = 0.03      # ... and its angle (at-rest repeatability 0.01 mm / 0.013 deg; same arm pose,
+                               # so the chassis lean cancels)
+    gate_max_cycles = 4        # swings before the tag is refused
+    gate_lean_mm = 0.8         # arm-home view -> arm-out view: more than this is not the usual lean
+    gate_lean_deg = 0.07       # (0.1-0.4 mm / up to 0.05 deg at tags 104, 105); recorded and said, not refused
 
     def __init__(self, **kw):
         for k, v in kw.items():
@@ -124,6 +146,31 @@ def same_view(a, b, cfg):
             and abs(a['angle_deg'] - b['angle_deg']) <= cfg.resume_tol_deg)
 
 
+def view_change(a, b):
+    """b - a of two front_cam views."""
+    return dict(fore_mm=round(b['fore_mm'] - a['fore_mm'], 3), lateral_mm=round(b['lateral_mm'] - a['lateral_mm'], 3),
+                angle_deg=round(b['angle_deg'] - a['angle_deg'], 4))
+
+
+def gate_line(data):
+    """One line on the start gate of a run (from a tag's yaml content), or None."""
+    g = (data or {}).get('start_gate')
+    if not g:
+        return None
+    if not g.get('checked'):
+        return 'start gate NOT checked: %s' % g.get('reason', '')
+    d = g.get('on_loading') or {}
+    line = ('start gate: arm out moved the front_cam view by fore %+.2f, lateral %+.2f mm, angle %+.3f deg; '
+            % (d.get('fore_mm', 0.0), d.get('lateral_mm', 0.0), d.get('angle_deg', 0.0)))
+    if g.get('settled'):
+        line += 'at rest after %d swing(s)' % g.get('cycles', 0)
+    else:
+        line += 'NOT at rest after %d swing(s)' % g.get('cycles', 0)
+    if g.get('moved_on_loading'):
+        line += ' - MORE than the usual lean: the base moved when the arm went out; the result is the pose after that'
+    return line
+
+
 def drift_line(data):
     """One line on how far the front_cam view wandered during a run (from a
     tag's yaml content), or None when it was not recorded."""
@@ -139,6 +186,9 @@ def drift_line(data):
 class TagRun(object):
     def __init__(self, rig, store, plan, model, cfg=None, edge_to_groove_mm=None, lift_mm=0.0, stop_after=None):
         self.rig, self.store, self.plan, self.model = rig, store, plan, model
+        # `model` solves the result.  Targets are sent in the controller's frame (nominal joint
+        # zeros), so what predicts a tip height during the run is the command model.
+        self.cmd_model = model.command_model() if hasattr(model, 'command_model') else model
         self.cfg = cfg or Config()
         self.edge_to_groove_mm = edge_to_groove_mm
         self.lift_mm = float(lift_mm)
@@ -184,7 +234,7 @@ class TagRun(object):
     def _update_plane(self):
         surf = self._surface_rows()
         if len(surf) >= self.cfg.plane_min_points:
-            P = np.array([self.model.spot(r['joints'], r['raw']) for r in surf])
+            P = np.array([self.cmd_model.spot(r['joints'], r['raw']) for r in surf])
             s = np.linalg.svd(P - P.mean(axis=0), compute_uv=False)
             if s[1] < self.cfg.plane_min_spread * s[0]:
                 return                       # nearly on one line: the tilt across it is not known yet
@@ -274,13 +324,80 @@ class TagRun(object):
         out['largest_step_change_at'] = at
         return out
 
+    # ------------------------------------------------------------ start gate
+    def _wait(self, seconds):
+        if seconds > 0:
+            getattr(self.rig, 'wait', time.sleep)(seconds)
+        self._check_cancel()
+
+    def _start_gate(self, home_view):
+        """O-23: do not measure on a base that is still moving.  Arm out over
+        the first surface point at the travel height, then swing to the surface
+        point furthest along the lane and back until front_cam reads the same
+        before and after a swing.  Raises Abort when it never does."""
+        cfg, tag = self.cfg, self.store.tag
+        if not cfg.start_gate:
+            return
+        if not home_view:
+            gate = dict(checked=False, reason='front_cam does not see the drive tag at rest')
+            self.store.update(start_gate=gate)
+            self.rig.log('[plate_calib] tag %d: start gate NOT checked (%s)' % (tag, gate['reason']))
+            return
+        if not self.rig.sensor_alive():            # the arm does not leave home for a gate it cannot follow up
+            raise Abort('the sensor is not sending values; the arm was not moved')
+        p0 = self.plan.surface[0]
+        far = max(self.plan.surface, key=lambda p: abs(p[1] - p0[1]))
+        A = [float(v) for v in self.rig.to_arm([p0[0], p0[1], 0.0])]
+        B = [float(v) for v in self.rig.to_arm([far[0], far[1], 0.0])]
+        A[2] += cfg.travel_above
+        B[2] += cfg.travel_above
+
+        def view():
+            self._wait(cfg.gate_wait_s)
+            v = self.rig.front_cam_view()
+            if not v:
+                raise Abort('start gate: front_cam lost the drive tag with the arm out')
+            return v
+
+        self._move(A)
+        prev = view()
+        on_loading = view_change(home_view, prev)
+        gate = dict(checked=True, settled=False, cycles=0, on_loading=on_loading, changes=[])
+        for n in range(1, cfg.gate_max_cycles + 1):
+            self._move(B)
+            self._move(A)
+            v = view()
+            d = view_change(prev, v)
+            gate['cycles'] = n
+            gate['changes'].append(d)
+            prev = v
+            if max(abs(d['fore_mm']), abs(d['lateral_mm'])) <= cfg.gate_still_mm \
+                    and abs(d['angle_deg']) <= cfg.gate_still_deg:
+                gate['settled'] = True
+                break
+            self.rig.log('[plate_calib] tag %d: start gate, swing %d: the base moved (fore %+.2f, lateral %+.2f mm, '
+                         'angle %+.3f deg) - again' % (tag, n, d['fore_mm'], d['lateral_mm'], d['angle_deg']))
+        total = view_change(home_view, prev)
+        gate['loaded_view'] = dict(fore_mm=prev['fore_mm'], lateral_mm=prev['lateral_mm'], angle_deg=prev['angle_deg'])
+        gate['home_to_loaded'] = total
+        gate['moved_on_loading'] = bool(max(abs(total['fore_mm']), abs(total['lateral_mm'])) > cfg.gate_lean_mm
+                                        or abs(total['angle_deg']) > cfg.gate_lean_deg)
+        self.store.update(start_gate=gate)
+        self.rig.log('[plate_calib] tag %d: %s' % (tag, gate_line(dict(start_gate=gate))))
+        if not gate['settled']:
+            raise Abort('start gate: the base does not hold still with the arm out (front_cam still changed by '
+                        'fore %+.2f, lateral %+.2f mm, angle %+.3f deg over the last of %d swings)'
+                        % (d['fore_mm'], d['lateral_mm'], d['angle_deg'], gate['cycles']))
+
     # ------------------------------------------------------------ surface
     def _first_descent(self, step, x, y, z_chain, plate_xy):
         """D-34: nothing has been measured yet.  Step down from above until the sensor reads."""
         cfg = self.cfg
         if not self.rig.sensor_alive():
             raise Abort('the sensor is not sending values; the first descent was not started')
-        self._move([x, y, z_chain + cfg.travel_above])
+        top = [x, y, z_chain + cfg.travel_above]
+        if self.pos is None or max(abs(a - b) for a, b in zip(self.pos, top)) > 1e-6:   # the start gate leaves the tip here
+            self._move(top)
         z = z_chain + cfg.first_above
         self._move([x, y, z])
         while True:
@@ -341,6 +458,8 @@ class TagRun(object):
         if z is None:
             z = self._first_descent(step, x, y, z_chain, (px, py))
         else:
+            if self.plane is None:
+                z += self.cfg.pre_plane_above
             self._go_above(x, y, z)
         try:
             self._settle(step, x, y, z, (px, py))
@@ -442,7 +561,9 @@ class TagRun(object):
         """Measure the tag.  Returns the tag's yaml content (status done / failed / cancelled)."""
         plan = self.plan
         try:
-            done, _ = self._start(resume)
+            done, view = self._start(resume)
+            if any(step not in done for step in plan.steps()):
+                self._start_gate(view)
             for step in plan.steps():
                 if step in done:
                     continue
@@ -495,15 +616,31 @@ def run_tag(rig, session_dir, plan, model, cfg=None, resume=True, edge_to_groove
     return TagRun(rig, store, plan, model, cfg, edge_to_groove_mm, lift_mm, stop_after).run(resume=resume)
 
 
+def result_brief(data):
+    """What is kept of a result that a re-solve replaces."""
+    r = (data or {}).get('result')
+    if not r:
+        return None
+    return dict(pose=r.get('pose'), arm_model=r.get('arm_model') or dict(name='urdf', joint_offsets_deg=[0.0] * 6,
+                                                                       note='solved before results carried their arm model'),
+                plane_rms_mm=(r.get('quality') or {}).get('plane_rms_mm'),
+                solved_at=data.get('resolved_at') or data.get('finished_at'))
+
+
 def resolve_tag(session_dir, plan, model, edge_to_groove_mm=None, land_tol=sv.LAND_TOL):
-    """Solve a tag again from its raw file (a changed method, or the measured
-    edge-to-groove distance of the neighbour for an end stop)."""
+    """Solve a tag again from its raw file (a changed method or arm model, or
+    the measured edge-to-groove distance of the neighbour for an end stop).
+    The pose it replaces stays in the yaml under `superseded_results`."""
     store = st.TagStore(session_dir, plan.stop.tag)
     data = store.read() or {}
     result = sv.solve_tag(store.load_rows(), plan, model, edge_to_groove_mm, land_tol)
     result['lift_mm'] = data.get('lift_mm', 0.0)
     result['measured_at'] = (data.get('result') or {}).get('measured_at') or data.get('finished_at')
-    return store.update(result=result, resolved_at=st.now_stamp())
+    kept = list(data.get('superseded_results') or [])
+    old = result_brief(data)
+    if old and (old['pose'] != result['pose'] or old['arm_model'].get('joint_offsets_deg') != result['arm_model']['joint_offsets_deg']):
+        kept.insert(0, old)
+    return store.update(result=result, resolved_at=st.now_stamp(), superseded_results=kept)
 
 
 def neighbour_edge_distance(session_dir, plan, map_tags):

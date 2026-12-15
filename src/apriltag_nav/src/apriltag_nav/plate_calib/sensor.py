@@ -9,15 +9,27 @@ tip, positive = the surface is closer than the tip, negative = further
 
     spot = tip - raw * beam        (all in the arm base frame)
 
-FK is the planner URDF's with NO joint offsets: the planner builds its joint
-paths with the same model, so a result expressed through it is what the
-planner needs (repeatability, not absolute accuracy - D-01).
+ARM MODEL (user decision 2026-12-15, O-22): FK(q + dq) with the joint ZERO
+offsets of config/tf/arm_joint_offsets.yaml (the September set).  Three
+independent records point at it: the September A0-sheet sessions, the
+stop-to-stop distances of the 2026-12-11 plate calibrations (URDF alone
+410.1 / 395.4 mm against 399 / 401 driven, with the offsets 400.5 / 400.7)
+and the 2026-12-14 KTL TCP record at mould height (two stops place one fixed
+tag 5 mm apart along the lane with the URDF alone, 0.2 mm with the offsets).
+`from_config()` therefore loads them; `from_config(dq_deg=None)` and the
+bare constructor are the planner URDF with nominal zeros (analysis, checks).
 
-`dq_deg` (default None = the rule above) adds joint ZERO offsets, FK(q + dq):
-an ANALYSIS switch, added 2026-12-11 after tags 104-106 showed the URDF alone
-puts the along-lane position 10 mm apart across two stops where the
-September offsets (config/tf/arm_joint_offsets.yaml) agree with the drive
-record to 1-3 mm (O-22).  Nothing on the robot uses it.
+Two consequences that are easy to get wrong:
+
+  * A result is only meaningful WITH its arm model.  `describe()` goes into
+    every solved result (`arm_model`), the applied file and the planner
+    table; the planner must build its joint paths with the SAME offsets
+    (joint row = IK_urdf(target) - dq, because joint mode replays the rows
+    with no correction).
+  * The robot is COMMANDED in the controller's frame, which is FK(q) with
+    nominal zeros.  Anything that predicts where to send the tip during a
+    run (the plate plane a crossing rides on) must use `command_model()`,
+    not this model - the two differ by ~10 mm at the tip.
 """
 import math
 
@@ -35,14 +47,42 @@ class SensorModel(object):
         self.cos_beam = math.cos(a)
         self._chain = chain
         self.dq_deg = None if dq_deg is None else np.asarray(dq_deg, dtype=float).reshape(6)
+        if self.dq_deg is not None and not np.any(np.abs(self.dq_deg) > 1e-9):
+            self.dq_deg = None             # all zero IS the nominal model
 
     @classmethod
-    def from_config(cls, chain=None, dq_deg=None):
-        """Beam angle from robot.yaml, tip from tf_chain.yaml (the applied T_ee2tip)."""
+    def from_config(cls, chain=None, dq_deg='config'):
+        """Beam angle from robot.yaml, tip from tf_chain.yaml (the applied
+        T_ee2tip), joint zero offsets from config/tf/arm_joint_offsets.yaml
+        (none when that file is absent or `enabled: false`).  dq_deg=None =
+        the planner URDF's nominal zeros; six numbers = those offsets."""
         from apriltag_nav import paths, tf_chain
         cfg = paths.load_config()
         beam = float((cfg.get('keyence') or {}).get('beam_angle_deg', 37.1))
+        if isinstance(dq_deg, str):
+            if dq_deg != 'config':
+                raise ValueError("dq_deg: 'config', None or six degrees")
+            dq_deg = tf_chain.load_joint_offsets()
         return cls(beam_angle_deg=beam, tip_mm=tf_chain.tip_offset_mm(), chain=chain, dq_deg=dq_deg)
+
+    def command_model(self):
+        """The same sensor on the CONTROLLER's arm model (nominal zeros): the
+        frame move targets are sent in.  self when this model has no offsets."""
+        if self.dq_deg is None:
+            return self
+        return SensorModel(beam_angle_deg=self.beam_angle_deg, tip_mm=self.tip_mm, chain=self.chain)
+
+    def describe(self):
+        """What a result solved with this model must carry (yaml-safe)."""
+        if self.dq_deg is None:
+            return dict(name='urdf', joint_offsets_deg=[0.0] * 6)
+        return dict(name='urdf+joint_offsets', joint_offsets_deg=[round(float(v), 6) for v in self.dq_deg])
+
+    def label(self):
+        d = self.describe()
+        if d['name'] == 'urdf':
+            return 'planner URDF, nominal joint zeros'
+        return 'URDF + joint zero offsets %s deg' % [round(v, 3) for v in d['joint_offsets_deg']]
 
     @property
     def chain(self):

@@ -2371,6 +2371,46 @@ Record the *reasoning* and what was *verified*, not a file diff — the diff is 
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
 
+### 2026-12-15 (night) — Plate calibration: arm model fixed to URDF + the September joint offsets (user), applied to the solve; tags 104–106 re-solved from raw — nothing run on the robot
+
+User, on the recommendation of the entry two below: "9월 오프셋으로 확정하고 반영해줘" (plate D-37; O-22 closed).
+
+- **Solve.** `sensor.SensorModel.from_config()` loads `config/tf/arm_joint_offsets.yaml` (none when the file is
+  absent / `enabled: false`); `from_config(dq_deg=None)` and the bare constructor stay the planner URDF. Every
+  solved result carries `arm_model` (`describe()`: name + six offsets); `resolve_tag` keeps the pose it replaces
+  and that pose's model under `superseded_results`; the applied-file entry and the planner table carry it
+  (`arm_model`, `dq_j1_deg` … `dq_j6_deg`); `apply_result` refuses a tag solved with another model than the tags
+  already in the file, and `plate_calib_tool.py apply` refuses a result not solved with the current model
+  (`solve --urdf` = the URDF alone, analysis). **A pose is only right WITH its model: the planner must build
+  joint rows as IK_urdf(target) − dq** (joint mode replays rows uncorrected) — not yet passed on to the planner
+  side (O-13).
+- **Two things the change exposed, both fixed.** (1) Commands go out in the controller's frame (nominal zeros),
+  so what predicts a tip height DURING a run — the plane a crossing rides on — must be fitted in that frame:
+  `TagRun.cmd_model = model.command_model()`. With the result's model there the simulated first crossing loses
+  the plate (the two frames differ 10–15 mm at the tip). (2) The checks' fake arm now PHYSICALLY has the model's
+  zeros (`SimRig(dq_deg=model.dq_deg)`; the fake bridge's clearance bookkeeping follows the physical tip, bounds
+  the commanded one). That showed the case coming to 5 mm from the plate before the plane is known (s01–s03 are
+  approached at the last point's height) when the command frame sees ~1° of plate slope; the robot's own
+  2026-12-11 records have the same signature, smaller (arrival up to +5.1 mm too close at s03, case 12.5 mm,
+  slope under 0.4°). `Config.pre_plane_above` 6 mm: until the plane is known a point is approached that much
+  higher and read down. My choice, not asked for.
+- **Session `20261211` re-solved from raw** (`plate_calib_tool.py solve 20261211`): 104 x −1599.64 y −802.08
+  z 588.40 yaw −89.430; 105 −1601.23 / −399.49 / 588.06 / −89.374; 106 −1601.08 / +4.88 / 586.46 / −89.650;
+  plane rms 0.52–0.57 mm (0.92–0.98); stop-to-stop at floor level 400.5 / 400.7 mm. Not applied (the full
+  campaign waits for the tag re-lay, O-24). Noted as O-26, undecided by the data: roll reads −0.67…−0.71° at all
+  three tags (URDF: 0 ± 0.04) — at tool-down poses the J2 + J3 + J4 zero sum (−0.92°) and a base roll act alike;
+  and the E-W groove width reads 0.3–0.4 mm larger (30.16 / 29.77 / 30.03 vs the user's ~29.5).
+
+Verified offline: `check_plate_calib.py` 137 → **156** (section 15: config model loaded, command model, a run on
+an arm with those zeros recovers the planted pose to 0.3 mm, the wrong-frame case fails, clearance with and
+without the margin, superseded results, mixed-model refusal, planner columns), `check_plate_calib_rig.py` **105**,
+`check_tip_tour.py` 20, pyflakes clean, `plate_calib_tool.py simulate 106` returns its planted pose. Plugins reload
+the modules, no node restart. Still to do on the robot: the model check (V-09) at tag 104 as a confirmation
+(predicted: all four extras within 0.5 mm; simulated case clearance ≥ 13 mm). Not touched: pose mode still
+applies the offsets' xy only on the command side; `retarget_joint_paths.py` knows no offsets. While this ran,
+another session added plate D-35 / D-36 / O-25 to the same folder — this session's items were renumbered
+D-37 / O-26. Not committed.
+
 ### 2026-12-15 (evening) — Plate manual calibration vs the cross-tag map calibration: comparison written up (docs only)
 
 User asked why the plate measurement is the better way to get the arm base pose than the existing
@@ -2394,6 +2434,58 @@ A3 (new cross-tag pairing in `generate_calibration_artifacts.py`) is now require
 both. **Order, confirmed by the user the same evening (tag layout D-14, plate D-36): map calibration
 first (cross tags must be on the plate), then the cross tags come off (D-25) and the plate calibration
 runs with no mould**; it also gets a better starting estimate from the calibrated map.
+
+### 2026-12-15 (later) — Plate calibration: start gate (O-23) built; the KTL TCP record decides the arm model for the September offsets — nothing run on the robot
+
+User: implement the measurement start condition, then settle the arm model, and say if the joint
+offsets need re-measuring.
+
+**Start gate** (`procedure.TagRun._start_gate`, `Config.gate_*`; design text in 03 "측정 시작 조건"):
+before any reading the tip goes out to the travel height above the first surface point, swings to the
+surface point furthest along the lane and back, and front_cam must read the same before and after a
+swing (0.20 mm / 0.03 deg, 2 s at rest before each view); up to 4 swings, then the tag is FAILED with
+nothing measured. A home → arm-out change above the usual lean (0.8 mm / 0.07 deg) is recorded and said
+(`start_gate.moved_on_loading`), the tag is still measured. The waveform probe and the model check go
+through the same gate; a resumed run passes it again. **The "align residual over 0.1 deg" condition I had
+proposed was dropped on the records:** arrival angles were −0.20 (tag 103), +0.11 (105 probe), −0.16
+(106) and only 106 moved. What the gate would have caught at 106 is the +1.16 mm / +0.10 deg jump when
+the arm went out; whether one swing shows the 0.09 deg of slow creep that followed is not known.
+Found by the fake-bridge check on the way: `BridgeRig.where()` accepted an /arm/state up to 1 s old, so
+right after a short move it could locate the arm at the pose it had LEFT ("home") and the reroute then
+chose the home → ready JOINT move from a low pose — it now takes only a state newer than the last move's
+end. Also corrected in the records: on 12-11 a GOTO to the tag the base already stood on did NOT
+re-align it (`move_to_tag` returns at "Already at target"; nav_log has one 104 record that day).
+`check_plate_calib.py` 121 → 137, `check_plate_calib_rig.py` 105; plugins reload the modules, no restart.
+
+**Arm model.** The 12-14 KTL TCP repeatability record has, per landing, the joints, that arrival's
+`/robot_pose` and hand_cam's reading of a FIXED tag, at mould height (flange z −20 mm), from stops 105
+and 106. Triangulating the tag per arm-model candidate (`docs/discussions/plate_manual_calibration/
+arm_model_vs_ktl_record.py`): along-lane mismatch 106 − 105 for P1 / P2 — URDF +5.0 / +5.3 mm,
+**September offsets −0.2 / 0.0**, J2 +3.5 / J3 −4.1 −11.5 / −10.7, "September prior + plate" −1.1 / −0.9
+(uncertainty about ±1.2 mm; hand-eye and tag size cancel, the flange orientation is the same at both
+stops). Sensitivities 3.9 / 7.3 / 3.1 mm per degree of J2 / J3 / J4, so mould height asks for
+0.54·J2 + J3 = −0.71 deg, which September meets exactly; with the plate's 0.87·J2 + J3 ≈ −0.94 the two
+cross at J2 −0.76 ± 1.07, J3 −0.30 ± 0.81. Recommended to the user: decide for the September offsets
+(O-22 option 1), no re-measurement of the offsets now, V-09 becomes a confirmation. **Not applied —
+the user's decision** (it changes what the planner must use). Limits: one session, two zone-B stops,
+tool down; wrist joints in tilted poses are not tested by it.
+
+### 2026-12-15 — Plate manual calibration: assessment of the results so far (docs only, nothing run on the robot)
+
+User asked whether the plate calibration has reached a trustworthy accuracy, and if not what is
+wrong and how to improve it. `plate_calib_tool.py show / armmodel 20261211` re-run: the 12-11 numbers
+reproduce. Answer given: **not yet — precision is there (wall line 0.01 mm, recheck 0.07 mm, re-align
+0.3–0.8 mm), accuracy is unverified.** The result moves with the arm model (URDF vs September offsets
+at tag 104: x 2.0 mm, y 3–6 mm with the sign changing per tag, z 1.9 mm, yaw 0.16°, roll 0.7°;
+5–37 mm at mould height depending on the candidate), nothing has been checked end to end, the
+measurement family is narrow (tool down, fixed rz, plate height, lift 0 — a tip-offset error is
+absorbed as a constant and does not cancel at another rz / tilt), the base turned 0.19° during one
+run (O-23), arrival scatter is untested (V-01), and only 3 of 26 tags (zone B middle) are measured.
+Proposed order: V-09 at 104 / 105 → offsets into calibration + planner if confirmed (re-solve, no
+re-measurement) → O-23 guard → re-arrival repeats → independent check with the Basler (new V-10) →
+the full campaign only AFTER the tag re-lay (new O-24: the decided 500 mm layout shares no stop with
+today's). Recorded in `docs/discussions/plate_manual_calibration/` HANDOVER 0-3, 04 (O-24, V-10),
+README. No code changed.
 
 ### 2026-12-15 — robot_ui plugins: four unused scripts deleted by the user; mentions brought in line
 

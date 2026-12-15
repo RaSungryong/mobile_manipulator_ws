@@ -17,7 +17,8 @@ is checked offline (tools/check_plate_calib.py):
     sim        a simulated Rig (plate + arm + sensor) for the offline check
 
 What the result rests on (D-04): the JOINT ANGLES (through the planner URDF's
-FK, no joint offsets), the SENSOR reading and the plate's flatness.  The tf
+FK plus the joint zero offsets of config/tf/arm_joint_offsets.yaml - user
+decision 2026-12-15, see sensor.py), the SENSOR reading and the plate's flatness.  The tf
 chain is used only to get near a point (Rig.to_arm); it never enters a result.
 
 Units: mm and degrees everywhere in this sub-package.

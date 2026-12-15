@@ -109,6 +109,9 @@ class SimRig(object):
     def front_cam_view(self):
         return dict(self.view) if self.view else None
 
+    def wait(self, seconds):
+        pass                                   # nothing to wait for in a simulation
+
     def cancelled(self):
         return self.cancel_after_reads is not None and self.n_reads >= self.cancel_after_reads
 

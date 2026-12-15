@@ -29,8 +29,21 @@ RAW_COLUMNS = ['attempt', 'step', 'phase', 'seq', 'tau', 'px', 'py', 'tx', 'ty',
 #   tx ty tz  commanded tip position in the arm base frame (mm)
 #   j1..j6 joint angles (deg) at the reading   raw  sensor value (mm, blank = out of range)   side ok | far | near
 POSE_KEYS = ('x_mm', 'y_mm', 'z_mm', 'yaw_deg', 'roll_deg', 'pitch_deg')
+DQ_COLUMNS = ['dq_j%d_deg' % k for k in range(1, 7)]
 PLANNER_COLUMNS = ['plate', 'tag_id', 'zone', 'x_mm', 'y_mm', 'z_mm', 'yaw_deg', 'roll_deg', 'pitch_deg',
-                   'lift_mm', 'fit_rms_mm', 'groove_width_err_mm', 'y_source', 'measured_at', 'session']
+                   'lift_mm', 'arm_model'] + DQ_COLUMNS + [
+                   'fit_rms_mm', 'groove_width_err_mm', 'y_source', 'measured_at', 'session']
+#   arm_model + dq_j1..j6: the arm model the pose was solved with (sensor.SensorModel.describe()).  The
+#   pose is only right for joint paths built with the SAME model: joint row = IK_urdf(target) - dq.
+URDF_MODEL = dict(name='urdf', joint_offsets_deg=[0.0] * 6)
+
+
+def same_arm_model(a, b, tol=1e-4):
+    """Two describe() dicts name the same arm model (None = a result from before
+    results carried one = the planner URDF with nominal zeros)."""
+    da = (a or URDF_MODEL).get('joint_offsets_deg') or [0.0] * 6
+    db = (b or URDF_MODEL).get('joint_offsets_deg') or [0.0] * 6
+    return len(da) == len(db) and all(abs(float(x) - float(y)) <= tol for x, y in zip(da, db))
 
 
 def now_stamp():
@@ -230,7 +243,8 @@ def _entry_from_result(result, session):
     e = {k: result['pose'][k] for k in POSE_KEYS}
     e.update(zone=result.get('zone'), lift_mm=result.get('lift_mm', 0.0),
              fit_rms_mm=q.get('plane_rms_mm'), groove_width_err_mm=q.get('groove_width_err_mm'),
-             y_source=result.get('y_source'), measured_at=result.get('measured_at'), session=session)
+             y_source=result.get('y_source'), measured_at=result.get('measured_at'), session=session,
+             arm_model=dict(result.get('arm_model') or URDF_MODEL))
     return e
 
 
@@ -256,6 +270,12 @@ def apply_result(plate, result, session, path=None):
     tag = int(result['tag'])
     if int(result.get('plate', plate)) != int(plate):
         raise ValueError('tag %d was measured on plate %s, not plate %s' % (tag, result.get('plate'), plate))
+    others = {t: e.get('arm_model') for t, e in data['tags'].items() if t != tag}
+    mixed = sorted(t for t, m in others.items() if not same_arm_model(m, result.get('arm_model')))
+    if mixed:
+        # one applied file = one arm model: the planner builds every path of the plate with one model
+        raise ValueError('tag %d was solved with another arm model than tags %s already in %s - solve them again '
+                         'with the current model first' % (tag, mixed, os.path.basename(path)))
     new = _entry_from_result(result, session)
     new['applied_at'] = now_stamp()
     old = data['tags'].get(tag)
@@ -287,5 +307,8 @@ def export_planner_csv(plate, applied=None, out=None):
             e = data['tags'][tag]
             row = dict(plate=int(plate), tag_id=tag)
             row.update({k: e.get(k) for k in PLANNER_COLUMNS if k not in ('plate', 'tag_id')})
+            am = e.get('arm_model') or URDF_MODEL
+            row['arm_model'] = am.get('name')
+            row.update(dict(zip(DQ_COLUMNS, am.get('joint_offsets_deg') or [0.0] * 6)))
             w.writerow(row)
     return out, len(data['tags'])

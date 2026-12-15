@@ -464,9 +464,9 @@ calls, base_view = [0], dict(rig_v.view)
 
 def moving_view():
     """The base shifts 1.2 mm / 0.03 deg between the views after s06 and after s07."""
-    calls[0] += 1                      # call 1 = the start of the run, call k + 1 = after the k-th step
-    v = dict(base_view)
-    if calls[0] >= 9:
+    calls[0] += 1                      # call 1 = the start of the run, 2 and 3 = the start gate (arm out, after
+    v = dict(base_view)                # one swing), call k + 3 = after the k-th step
+    if calls[0] >= 11:
         v['lateral_mm'] += 1.2
         v['angle_deg'] += 0.03
     return v
@@ -475,8 +475,8 @@ def moving_view():
 rig_v.front_cam_view = moving_view
 out_v = pr.run_tag(rig_v, os.path.join(TMP, 'views'), plan_v, MODEL)
 fs = out_v.get('front_cam_steps') or []
-check(out_v['status'] == 'done' and [e['step'] for e in fs] == plan_v.steps() and calls[0] == len(plan_v.steps()) + 2,
-      'one view per step, in the plan\'s order (%d steps; + the start and the end)' % len(fs))
+check(out_v['status'] == 'done' and [e['step'] for e in fs] == plan_v.steps() and calls[0] == len(plan_v.steps()) + 4,
+      'one view per step, in the plan\'s order (%d steps; + the start, the two of the start gate and the end)' % len(fs))
 check(fs[6]['step'] == 's06' and fs[6]['d_lateral_mm'] == 0.0 and abs(fs[7]['d_lateral_mm'] - 1.2) < 1e-9
       and abs(fs[-1]['d_angle_deg'] - 0.03) < 1e-9, 'each view carries its change since the start of the run')
 dr = out_v.get('front_cam_drift') or {}
@@ -593,6 +593,198 @@ o13 = pb13.run_probe(sim.SimRig(true_pose(stop13), MODEL, noise_mm=0.01), os.pat
                      pl.plan_for_tag(104, MAP_TAGS), MODEL, surface_points=8, crossings=['x_ew'], backward=False)
 check(o13['status'] == 'done' and o13['steps'][-1] == 'x_ew_fwd' and not any(s_.endswith('_bwd') for s_ in o13['steps']),
       'backward=False: forward passes only')
+
+# =====================================================================
+section('14. start gate: the base must hold still with the arm out (O-23)')
+plan_g = pl.plan_for_tag(106, MAP_TAGS)
+T_g = true_pose(plan_g.stop)
+HOME_V = dict(fore_mm=-1.6, lateral_mm=-4.44, angle_deg=-0.16)
+
+
+def gate_run(name, views, cfg=None, plan=plan_g, **hooks):
+    """views: what front_cam reads at call 1 (arm home), 2 (arm out), 3 (after swing 1) ...; the last
+    entry repeats.  An entry is (d_lateral_mm, d_angle_deg) from HOME_V, or None = tag not seen."""
+    rig = sim.SimRig(T_g, MODEL, chain_err=sim.pose_T(12.0, -9.0, 6.0, 0.4), noise_mm=0.01)
+    for k, v in hooks.items():
+        setattr(rig, k, v)
+    n = [0]
+
+    def view():
+        e = views[min(n[0], len(views) - 1)]
+        n[0] += 1
+        if e is None:
+            return None
+        return dict(fore_mm=HOME_V['fore_mm'], lateral_mm=HOME_V['lateral_mm'] + e[0], angle_deg=HOME_V['angle_deg'] + e[1])
+    rig.front_cam_view = view
+    out = pr.run_tag(rig, os.path.join(TMP, name), plan, MODEL, cfg=cfg)
+    return out, rig, n[0]
+
+
+o_ref, rig_ref, _ = gate_run('gate_off', [(0.0, 0.0)], cfg=pr.Config(start_gate=False))
+o_g, rig_g, _ = gate_run('gate_lean', [(0.0, 0.0), (0.30, -0.04)])           # tags 104 / 105: the lean, then still
+gt = o_g.get('start_gate') or {}
+check(o_g['status'] == 'done' and gt.get('checked') and gt.get('settled') and gt.get('cycles') == 1
+      and not gt.get('moved_on_loading'), 'the usual lean (+0.30 mm / -0.04 deg) and then still: one swing, measured')
+check(abs(gt['on_loading']['lateral_mm'] - 0.30) < 1e-9 and abs(gt['changes'][0]['angle_deg']) < 1e-9,
+      'recorded: arm home -> arm out, and the change over the swing')
+check(rig_g.n_moves == rig_ref.n_moves + 2 and 'start_gate' not in o_ref,
+      'the gate costs two moves (out is the first descent\'s own move; the swing there and back); start_gate False = none')
+z_top = float(rig_g.to_arm([plan_g.surface[0][0], plan_g.surface[0][1], 0.0])[2]) + pr.Config.travel_above
+first3 = rig_g.lowest_commanded[:3]
+far_g = max(plan_g.surface, key=lambda p: abs(p[1] - plan_g.surface[0][1]))
+check(all(abs(m[2] - z_top) < 15.0 for m in first3) and np.allclose(first3[0], first3[2])
+      and abs(first3[1][0] - float(rig_g.to_arm([far_g[0], far_g[1], 0.0])[0])) < 1e-6,
+      'the gate moves at the travel height: above the first point, to the far end of the surface points, back')
+check(pose_error(o_g['result'], T_g)[0] < 0.15 and pr.gate_line(o_g).startswith('start gate: arm out moved'),
+      'the measurement is unchanged (pose %.3f mm)' % pose_error(o_g['result'], T_g)[0])
+o_g, rig_g, _ = gate_run('gate_106', [(0.0, 0.0), (1.16, 0.10)])             # tag 106: moved when the arm went out, then still
+gt = o_g.get('start_gate') or {}
+check(o_g['status'] == 'done' and gt.get('settled') and gt.get('moved_on_loading')
+      and any('MORE than the usual lean' in l for l in rig_g.logs),
+      'the base moved 1.16 mm / 0.10 deg on loading and then stayed: measured, and said (the pose after the move)')
+o_g, rig_g, _ = gate_run('gate_settles', [(0.0, 0.0), (0.6, 0.05), (1.0, 0.09), (1.05, 0.10), (1.05, 0.10)])
+gt = o_g.get('start_gate') or {}
+check(o_g['status'] == 'done' and gt.get('cycles') == 2 and gt.get('settled') and len(gt.get('changes')) == 2
+      and sum('start gate, swing' in l for l in rig_g.logs) == 1,
+      'still moving over the first swing, at rest over the second: starts after two')
+creep = [(0.0, 0.0)] + [(0.3 + 0.3 * k, 0.04 * k) for k in range(12)]
+o_g, rig_g, n_views = gate_run('gate_creep', creep)
+gt = o_g.get('start_gate') or {}
+rows_g = st.TagStore(os.path.join(TMP, 'gate_creep'), 106).load_rows()
+check(o_g['status'] == 'failed' and 'does not hold still' in o_g['reason'] and gt.get('cycles') == pr.Config.gate_max_cycles
+      and not gt.get('settled'), 'a base that keeps creeping (0.3 mm / 0.04 deg per swing) is REFUSED after %d swings'
+      % pr.Config.gate_max_cycles)
+check(len(rows_g) == 0 and rig_g.n_reads == 0 and min(m[2] for m in rig_g.lowest_commanded) > z_top - 15.0,
+      'nothing was measured and the tip never went below the travel height')
+o_g, rig_g, _ = gate_run('gate_creep', [(1.5, 0.2), (1.8, 0.2)])             # the next run: the base is elsewhere, and still
+check(o_g['status'] == 'done' and o_g['attempt'] == 2 and (o_g.get('start_gate') or {}).get('settled'),
+      'the next run of that tag starts over and measures once the base is at rest')
+o_g, rig_g, _ = gate_run('gate_blind', [None])
+check(o_g['status'] == 'done' and (o_g.get('start_gate') or {}).get('checked') is False
+      and any('start gate NOT checked' in l for l in rig_g.logs),
+      'no front_cam view at all (a rig without the camera): not checked, said so, measured')
+o_g, rig_g, _ = gate_run('gate_lost', [(0.0, 0.0), None])
+check(o_g['status'] == 'failed' and 'lost the drive tag' in o_g['reason'] and rig_g.n_reads == 0,
+      'the tag lost once the arm is out: refused, nothing measured')
+o_g, rig_g, _ = gate_run('gate_dead', [(0.0, 0.0)], sensor_dead=True)
+check(o_g['status'] == 'failed' and rig_g.n_moves == 0, 'sensor silent: the arm does not leave home for the gate')
+o_g, rig_g, _ = gate_run('gate_resume', [(0.0, 0.0), (0.3, 0.0)], cancel_after_reads=200)
+n1_g = rig_g.n_moves
+o_g2, rig_g2, _ = gate_run('gate_resume', [(0.0, 0.0), (0.3, 0.0)])
+check(o_g['status'] == 'cancelled' and o_g2['status'] == 'done' and 'resumed' in (o_g2.get('note') or '')
+      and (o_g2.get('start_gate') or {}).get('cycles') == 1 and np.allclose(rig_g2.lowest_commanded[0], rig_g2.lowest_commanded[2]),
+      'a resumed run passes the gate again before its first remaining step')
+plan_e = pl.plan_for_tag(100, MAP_TAGS)                                       # a lane-end stop: all points on one side
+rig_e = sim.SimRig(true_pose(plan_e.stop), MODEL, noise_mm=0.01)
+o_e = pr.run_tag(rig_e, os.path.join(TMP, 'gate_end'), plan_e, MODEL)
+check(o_e['status'] == 'done' and (o_e.get('start_gate') or {}).get('settled'), 'a lane-end stop (tag 100) passes the gate too')
+from apriltag_nav.plate_calib import probe as pb14              # noqa: E402
+rig_p = sim.SimRig(T_g, MODEL, noise_mm=0.01)
+seq = [(0.0, 0.0)] + [(0.3 + 0.3 * k, 0.04 * k) for k in range(12)]
+cnt = [0]
+
+
+def creeping():
+    e = seq[min(cnt[0], len(seq) - 1)]
+    cnt[0] += 1
+    return dict(fore_mm=0.0, lateral_mm=e[0], angle_deg=e[1])
+
+
+rig_p.front_cam_view = creeping
+o_p = pb14.run_probe(rig_p, os.path.join(TMP, 'gate_probe'), pl.plan_for_tag(106, MAP_TAGS), MODEL, surface_points=8)
+check(o_p['status'] == 'failed' and 'does not hold still' in o_p['reason'] and rig_p.n_reads == 0,
+      'the groove probe (and so the model check) is held to the same gate')
+
+# =====================================================================
+section('15. the arm model of the result: URDF + the September joint zero offsets (user decision 2026-12-15, O-22)')
+from apriltag_nav import tf_chain as tfc15                      # noqa: E402
+m_cfg = sensor.SensorModel.from_config()
+dq_cfg = np.asarray(tfc15.load_joint_offsets(), dtype=float)
+check(m_cfg.dq_deg is not None and np.allclose(m_cfg.dq_deg, dq_cfg) and np.abs(dq_cfg).max() > 0.1,
+      'from_config() carries config/tf/arm_joint_offsets.yaml: %s deg' % np.round(dq_cfg, 3).tolist())
+m_urdf = sensor.SensorModel.from_config(dq_deg=None)
+check(m_urdf.dq_deg is None and m_urdf.describe()['name'] == 'urdf' and m_cfg.describe()['name'] == 'urdf+joint_offsets'
+      and np.allclose(m_cfg.describe()['joint_offsets_deg'], dq_cfg, atol=1e-6),
+      'from_config(dq_deg=None) is the planner URDF; describe() names the model and its offsets')
+cm = m_cfg.command_model()
+check(cm.dq_deg is None and np.allclose(cm.tip(q_t), MODEL.tip(q_t), atol=1e-6) and m_urdf.command_model() is m_urdf
+      and cm.beam_angle_deg == m_cfg.beam_angle_deg,
+      'command_model() is the controller frame (nominal zeros), the same sensor')
+check(sensor.SensorModel(dq_deg=[0.0] * 6).describe()['name'] == 'urdf', 'an all-zero offset set is the URDF')
+# an arm whose zeros ARE off by the config offsets, measured and solved with the config model
+m15 = sensor.SensorModel(dq_deg=dq_cfg)
+res15 = {}
+for tag in (104, 105):
+    plan15 = pl.plan_for_tag(tag, MAP_TAGS)
+    T15 = true_pose(plan15.stop)
+    rig15 = sim.SimRig(T15, MODEL, chain_err=sim.pose_T(12.0, -9.0, 6.0, 0.4), noise_mm=0.01, dq_deg=dq_cfg, seed=tag)
+    o15 = pr.run_tag(rig15, os.path.join(TMP, 'cfg_model'), plan15, m15)
+    res15[tag] = (o15, T15, rig15, plan15)
+ok15 = all(r[0]['status'] == 'done' for r in res15.values())
+check(ok15, 'tags 104 / 105 measured on that arm with the offset model: %s' % [r[0].get('reason') or r[0]['status'] for r in res15.values()])
+if ok15:
+    e15 = max(pose_error(r[0]['result'], r[1])[0] for r in res15.values())
+    check(e15 < 0.3, 'the planted poses come back to %.2f mm' % e15)
+    d_true = res15[105][1][1, 3] - res15[104][1][1, 3]
+    d_meas = res15[105][0]['result']['pose']['y_mm'] - res15[104][0]['result']['pose']['y_mm']
+    check(abs(d_meas - d_true) < 0.5, 'the distance between the two stops is right to %.2f mm' % abs(d_meas - d_true))
+    check(all(r[0]['result']['arm_model'] == m15.describe() for r in res15.values()), 'every result carries its arm model')
+    o104, _, rig104, plan104 = res15[104]
+    rows104 = st.TagStore(os.path.join(TMP, 'cfg_model'), 104).load_rows()
+    land = [abs(r['raw']) for r in rows104 if r['phase'] == 'coarse' and r['side'] == 'ok' and abs(r['raw']) < 8.0]
+    q_far = [r for r in rows104 if r['phase'] == 'coarse' and r['side'] == 'ok'][0]['joints']
+    check(land and float(np.median(land)) < 3.0,
+          'a crossing rides on the plate: land readings median %.2f mm although the two frames differ %.1f mm at the tip'
+          % (float(np.median(land)), float(np.linalg.norm(m15.tip(q_far) - MODEL.tip(q_far)))))
+    # the mistake this guards against: tip heights predicted in the RESULT's frame and sent in the controller's
+    rig_w = sim.SimRig(res15[104][1], MODEL, chain_err=sim.pose_T(12.0, -9.0, 6.0, 0.4), noise_mm=0.01, dq_deg=dq_cfg, seed=104)
+    run_w = pr.TagRun(rig_w, st.TagStore(os.path.join(TMP, 'cfg_model_wrong'), 104), plan104, m15)
+    check(run_w.cmd_model.dq_deg is None, 'TagRun predicts tip heights with the command model')
+    run_w.cmd_model = m15
+    o_w = run_w.run()
+    check(o_w['status'] == 'failed' and 'x_ns' in o_w['reason'],
+          'with the result\'s model there instead, the first crossing loses the plate (%s)' % o_w.get('reason'))
+    # before the plane is known a new point is approached from pre_plane_above over the last point's
+    # height: with these planted tilts (roll 0.3, pitch -0.4, chain yaw 0.4 deg) on top of the offsets
+    # the command frame sees ~1 deg of slope, and without the margin the case came to 5 mm at s03
+    # (the 2026-12-11 runs on the robot, slope under 0.4 deg: 12.5 mm at the same step)
+    check(rig104.min_case_clearance > 10.0, 'the case stays %.1f mm off the plate with ~1 deg of slope in the command frame'
+          % rig104.min_case_clearance)
+    rig_n = sim.SimRig(res15[104][1], MODEL, chain_err=sim.pose_T(12.0, -9.0, 6.0, 0.4), noise_mm=0.01, dq_deg=dq_cfg, seed=104)
+    o_n = pr.run_tag(rig_n, os.path.join(TMP, 'cfg_model_nomargin'), plan104, m15, pr.Config(pre_plane_above=0.0))
+    check(o_n['status'] == 'done' and rig_n.min_case_clearance < rig104.min_case_clearance - 4.0,
+          '  without that margin: %.1f mm' % rig_n.min_case_clearance)
+    # the same raw file solved with the URDF alone, then again with the offsets: both kept apart
+    sdir15 = os.path.join(TMP, 'cfg_model')
+    r_u = pr.resolve_tag(sdir15, plan104, MODEL)
+    check(r_u['result']['arm_model']['name'] == 'urdf' and len(r_u['superseded_results']) == 1
+          and r_u['superseded_results'][0]['arm_model'] == m15.describe()
+          and r_u['superseded_results'][0]['pose'] == o104['result']['pose'],
+          're-solved with the URDF alone: the result says so and the replaced pose is kept with ITS model')
+    r_b = pr.resolve_tag(sdir15, plan104, m15)
+    check(r_b['result']['pose'] == o104['result']['pose'] and len(r_b['superseded_results']) == 2,
+          're-solved with the offsets: the first pose again, both earlier ones on record')
+    r_c = pr.resolve_tag(sdir15, plan104, m15)
+    check(len(r_c['superseded_results']) == 2, 'a re-solve that changes nothing adds no record')
+    # applied file + planner table
+    ap15 = os.path.join(TMP, 'plate_calib_plate1_model.yaml')
+    st.apply_result(1, res15[104][0]['result'], 'cfg_model', ap15)
+    try:
+        st.apply_result(1, pr.resolve_tag(sdir15, res15[105][3], MODEL)['result'], 'cfg_model', ap15)
+        mixed_ok = False
+    except ValueError as e:
+        mixed_ok = 'another arm model' in str(e)
+    check(mixed_ok and sorted(st.load_applied(1, ap15)['tags']) == [104],
+          'a tag solved with another arm model is NOT applied next to it (one applied file = one model)')
+    st.apply_result(1, res15[105][0]['result'], 'cfg_model', ap15)
+    csv15, n15 = st.export_planner_csv(1, ap15, os.path.join(TMP, 'planner_model.csv'))
+    with open(csv15) as f:
+        rows_csv = list(csv.DictReader(f))
+    check(n15 == 2 and all(r['arm_model'] == 'urdf+joint_offsets' for r in rows_csv)
+          and all(abs(float(r['dq_j%d_deg' % (k + 1)]) - dq_cfg[k]) < 1e-5 for r in rows_csv for k in range(6)),
+          'the planner table names the arm model and the six offsets on every row')
+    check(st.same_arm_model(None, sensor.SensorModel().describe()) and not st.same_arm_model(None, m15.describe()),
+          'a result from before results carried a model counts as the URDF')
 
 shutil.rmtree(TMP, ignore_errors=True)
 print('\n%d ok, %d failed' % (OK[0], FAILED[0]))

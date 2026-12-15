@@ -440,6 +440,7 @@ def solve_tag(rows, plan, model, edge_to_groove_mm=None, land_tol=LAND_TOL):
                            land_rms_mm=r4(v['info']['land_rms']), n_readings=v['info']['n'])
                    for k, v in cross.items()},
         x_source=x_source, y_source=y_source,
+        arm_model=model.describe() if hasattr(model, 'describe') else None,
         edge_to_groove_measured_mm=r4(e2g_meas), edge_to_groove_used_mm=r4(e2g_used),
         beam_check=beam_check(rows, model, cross),
         quality=dict(plane_rms_mm=r4(np.sqrt(np.mean(res ** 2))), groove_width_err_mm=r4(width_err),

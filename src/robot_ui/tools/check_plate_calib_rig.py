@@ -100,12 +100,20 @@ class FakeBridge(object):
         T = self.model.chain.fk_flange(q)
         return T[:3, :3], T[:3, 3] * 1000.0
 
-    def _watch(self, R, p):
-        ok, why = tc.check_bounds(p)
+    def _phys(self, q):
+        """Where the flange PHYSICALLY is at controller joints q: the arm has the
+        joint zeros the result's model says (commands and bounds stay in the
+        controller's frame, FK(q))."""
+        dq = self.model.dq_deg
+        return self._fk(q) if dq is None else self._fk(np.asarray(q, dtype=float) + dq)
+
+    def _watch(self, R, p, R_phys=None, p_phys=None):
+        ok, why = tc.check_bounds(p)                           # the bounds are a rule on the commanded pose
         if not ok:
             self.violations.append(why)
-        if self.sim is not None:
-            tip = p + R @ self.tip_off
+        if self.sim is not None:                               # the clearance is where the case really is
+            Rp, pp = (R, p) if R_phys is None else (R_phys, p_phys)
+            tip = pp + Rp @ self.tip_off
             tp = self.sim.T_true[:3, :3] @ tip + self.sim.T_true[:3, 3]
             h = float(geo.height(tp[0], tp[1]))
             if np.isfinite(h):
@@ -114,8 +122,9 @@ class FakeBridge(object):
     def _joint_path(self, q0, q1, kind):
         n = 40
         for f in np.linspace(0.0, 1.0, n + 1):
-            R, p = self._fk(q0 + (q1 - q0) * f)
-            self._watch(R, p)
+            q = q0 + (q1 - q0) * f
+            R, p = self._fk(q)
+            self._watch(R, p, *self._phys(q))
             self.min_flange_z_joint_path = min(self.min_flange_z_joint_path, p[2])
         self.moves.append((kind, n))
 
@@ -183,8 +192,12 @@ class FakeBridge(object):
             R0, p0 = self._fk(q0)
             p1 = np.asarray(pose[:3], dtype=float)
             n = int(np.linalg.norm(p1 - p0) / 5.0) + 1
+            # physical minus commanded flange position, taken at both ends and carried along the line
+            (Ra, pa), (Rb, pb) = self._phys(q0), self._phys(q1)
+            d0, d1 = pa - p0, pb - p1
             for f in np.linspace(0.0, 1.0, n + 1):
-                self._watch(T[:3, :3], p0 + (p1 - p0) * f)
+                pc = p0 + (p1 - p0) * f
+                self._watch(T[:3, :3], pc, Rb if f > 0.5 else Ra, pc + d0 + (d1 - d0) * f)
             self.moves.append(('MoveL', n))
         else:
             self._joint_path(q0, q1, 'MoveCart')
@@ -228,7 +241,8 @@ class FakeBridge(object):
         T_chain = np.eye(4)                                    # plate <- arm, as the chain believes
         T_chain[:3, :3] = np.linalg.inv(geom._A)
         T_chain[:3, 3] = -T_chain[:3, :3] @ geom._b
-        s = sim.SimRig(T_chain @ self.planted, self.model, noise_mm=0.0)
+        # the arm PHYSICALLY has the joint zeros the result's model says (commands stay in the controller frame)
+        s = sim.SimRig(T_chain @ self.planted, self.model, noise_mm=0.0, dq_deg=self.model.dq_deg)
         s.q = self.q.copy()
         with self._lock:
             self.sim, self._dirty = s, True
@@ -254,7 +268,7 @@ FAST = dict(settle_s=0.0, sample_timeout_s=0.4, state_timeout_s=1.0, front_cam_t
 
 
 def options(root, **kw):
-    base = dict(plate_is_clear=True, rig=dict(FAST))
+    base = dict(plate_is_clear=True, rig=dict(FAST), config=dict(gate_wait_s=0.0))
     base.update(kw)
     return rg.Options(**base)
 
@@ -473,7 +487,7 @@ def main():
             feats = (d.get('model_check') or {}).get('features') or {}
             check(sorted(feats) == sorted(e[0] for e in EX) and all(abs(f['diff_mm']) < 0.6 for f in feats.values()),
                   'every extra groove reads where the plate has it', str({k: f.get('diff_mm') for k, f in feats.items()}))
-            check(any('model check [planner URDF]' in l for l in logs) and any('modelcheck p7x' in l for l in logs),
+            check(any('model check [%s]' % model.label() in l for l in logs) and any('modelcheck p7x' in l for l in logs),
                   'the model check and the follow-up command are in the operator log')
         check(not bridge.violations and bridge.min_clearance > 10.0 and np.max(np.abs(bridge.q - bridge.home)) < 1e-6,
               'bounds, clearance, arm home', 'violations %s, clearance %.1f' % (bridge.violations[:2], bridge.min_clearance))
@@ -495,6 +509,12 @@ def main():
         j, raw, side = rig.read()
         check(ok and side == sn.SIDE_FAR and raw is None, '100 mm up: out of range on the far side', rig.last_read_note)
         true_top = bridge.sim.T_inv[:3, :3] @ np.array([x, y, 0.0]) + bridge.sim.T_inv[:3, 3]
+        # commanded z that puts the PHYSICAL tip where asked (the arm's zeros are the model's, not nominal)
+        rig.move_tip([tip[0], tip[1], true_top[2] + 3.0])
+        Rc, pc = bridge._fk(bridge.q)
+        Rp, pp = bridge._phys(bridge.q)
+        dz = float((pp + Rp @ bridge.tip_off)[2] - (pc + Rc @ bridge.tip_off)[2])     # physical - commanded tip z
+        true_top = true_top - np.array([0.0, 0.0, dz])
         rig.move_tip([tip[0], tip[1], true_top[2] + 3.0])
         j, raw, side = rig.read()
         check(side == sn.SIDE_OK and abs(raw + 3.0 / model.cos_beam) < 0.5, '3 mm above the surface reads about -3.8',

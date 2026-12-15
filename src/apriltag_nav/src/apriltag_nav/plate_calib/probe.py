@@ -99,12 +99,13 @@ class ProbeRun(pr.TagRun):
         try:
             for nm in names:
                 plan.crossing(nm)                       # KeyError for an unknown step, before anything moves
-            self._start(resume=False)
+            _, view = self._start(resume=False)
             self.store.update(kind='groove waveform probe (V-05), not a calibration',
                               steps=[plan.surface_step(i) for i in range(n_surf)]
                               + [pass_names(nm)[w] for nm in names for w in ways],
                               probe_settings=dict(crossings=names, step_mm=float(step), half_mm=float(half),
                                                   backward=bool(backward)))
+            self._start_gate(view)                      # O-23: the base must hold still with the arm out
             for i in range(n_surf):
                 s = plan.surface_step(i)
                 self.store.mark_start(self.attempt, s)

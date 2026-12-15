@@ -16,12 +16,15 @@ Design record: docs/discussions/plate_manual_calibration/ (HANDOVER.md first).
 
 Rules this module holds (each one came from a finding in CLAUDE.md):
 
-  * Targets are sent in the CONTROLLER's frame, `physical=False`: the result
-    is expressed through the planner URDF's FK of the recorded joints with no
-    joint offsets (sensor.py), and the tool orientation that is "fixed" (D-06)
-    is the one that FK reports.  The chain (to_arm) only gets the tip near a
-    point; its ~10 mm of xy error without the offsets is inside the plan's
-    35 mm margins.
+  * Targets are sent in the CONTROLLER's frame, `physical=False` (FK with the
+    nominal joint zeros).  The RESULT is solved from the recorded joints with
+    the arm model of sensor.SensorModel.from_config() - since 2026-12-15 the
+    URDF + the September joint zero offsets (user decision, O-22) - so
+    nothing in the solve assumes that the commanded tool-down orientation is
+    truly vertical: tip and beam come from the model at the joints that were
+    read.  What predicts a tip height DURING a run stays in the command frame
+    (procedure.TagRun.cmd_model).  The chain (to_arm) only gets the tip near
+    a point; its ~10 mm of xy error is inside the plan's 35 mm margins.
   * Every move is an ABSOLUTE target (no "readback + delta": that accumulates
     the MoveL end offset, Work Log 2026-09-29).
   * A reading is the median of sensor values that ARRIVED after the arm came
@@ -213,6 +216,12 @@ class BridgeRig(object):
             return True
         return False
 
+    def wait(self, seconds):
+        """A pause the operator's stop cuts short (the start gate's settle time)."""
+        t_end = time.time() + float(seconds)
+        while time.time() < t_end and not self.cancelled():
+            time.sleep(min(0.1, max(0.0, t_end - time.time())))
+
     def sensor_alive(self):
         with self._lock:
             last = self._samples[-1][0] if self._samples else None
@@ -336,7 +345,10 @@ class BridgeRig(object):
     def where(self):
         """('home' | 'ready' | 'down' | None, flange position or None) from a fresh /arm/state."""
         try:
-            a = self._wait_arm(time.time() - 1.0, 'locating the arm')
+            # never a state from before the last move ended: a short move right after a long one (the start
+            # gate's swing after the trip out from home) was located at the pose the arm had LEFT, and the
+            # transfer then chose the home -> ready joint move from a low pose (caught offline, 2026-12-15)
+            a = self._wait_arm(max(self._t_move_end, time.time() - 1.0), 'locating the arm')
         except pr.Abort:
             return None, None
         joints, tcp = a[1], a[4]
@@ -596,12 +608,17 @@ def _result_lines(out):
              % (q['plane_rms_mm'], r['plane']['n_points'], q['groove_widths_mm'],
                 q.get('groove_widths_expected_mm', 'CAD 30.0'), q['recheck_dz_mm']),
              'x from %s; y from %s' % (r.get('x_source', 'the groove centre'), r['y_source'])]
+    am = r.get('arm_model')
+    if am:
+        lines.append('arm model: %s, joint zero offsets %s deg' % (am.get('name'), [round(float(v), 3) for v in am.get('joint_offsets_deg') or []]))
     b = r.get('beam_check') or {}
     if 'from_height_steps_deg' in b or 'from_wall_ramp_deg' in b:
         lines.append('beam angle: model %.1f deg; this tag reads %s (height steps) / %s (wall ramp) deg'
                      % (b['model_deg'], b.get('from_height_steps_deg', '-'), b.get('from_wall_ramp_deg', '-')))
     if out.get('front_cam_moved'):
         lines.append('front_cam, after - before: %s' % out['front_cam_moved'])
+    if pr.gate_line(out):
+        lines.append(pr.gate_line(out))
     if pr.drift_line(out):
         lines.append(pr.drift_line(out))
     lines += ['! ' + x for x in q.get('problems') or []]
@@ -625,6 +642,7 @@ def run_calibration(ctx, o, view_fn=None):
     sdir = session_dir(name)
     ctx.log('plate calibration: tags %s, session %s (%s), resume %s%s' % (
         list(o.tags), name, sdir, o.resume, '' if not o.stop_after else ', stop after %s' % o.stop_after))
+    ctx.log('arm model of the result: %s' % model.label())
     summary = []
     for tag in o.tags:
         if ctx.cancelled():
@@ -723,7 +741,7 @@ def run_groove_probe(ctx, o, view_fn=None):
             ctx.log('model check: %s%s  (%d readings, %d moves, %.0f s)' % (
                 out['status'].upper(), ' - ' + out['reason'] if out.get('reason') else '',
                 rig.n_reads, rig.n_moves, time.time() - t0))
-            for line in _result_lines(out) + pb.model_check_lines(out.get('model_check'), ' [planner URDF]'):
+            for line in _result_lines(out) + pb.model_check_lines(out.get('model_check'), ' [%s]' % model.label()):
                 ctx.log('   ' + line)
             ctx.log('records: %s   other arm models on the same record: python3 src/apriltag_nav/tools/plate_calib_tool.py '
                     'modelcheck %s' % (sdir, name))
@@ -737,8 +755,9 @@ def run_groove_probe(ctx, o, view_fn=None):
         if out.get('probe'):
             for line in pb.summary_lines(out['probe']):
                 ctx.log('   ' + line)
-        if pr.drift_line(out):
-            ctx.log('   ' + pr.drift_line(out))
+        for line in (pr.gate_line(out), pr.drift_line(out)):
+            if line:
+                ctx.log('   ' + line)
         rows = st.TagStore(sdir, tag).load_rows()
         png = pb.plot_probe(rows, plan, crossings, os.path.join(sdir, 'tag%d_probe.png' % tag), out.get('probe'))
         if png:
