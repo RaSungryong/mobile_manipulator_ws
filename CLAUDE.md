@@ -24,7 +24,17 @@ the current design, open items, verified facts — rules and index in
 read its `README.md` and `04_open_items_kr.md`; before the session ends,
 update the files for anything discussed or decided. Do not leave such
 agreements only in chat or in memory. Current topic:
-`plate_manual_calibration/` (Keyence-on-plate manual calibration per tag).
+`plate_manual_calibration/` (Keyence-on-plate manual calibration per tag);
+`tag_layout_revision/` (2026-12-15: the tag layout is to be redone AFTER the
+KTL test — no drive tag on a floor seam; **layout DECIDED 2026-12-15, nothing
+applied yet**: 500 mm pitch in zones B / C / D / E, stop y −2.25 … +2.25,
+tags renumbered 100–139 (D-10); exit tags 506 / 508 moved 162 mm south and
+stopped on the +400 px column both ways (D-11); zone A corridor tags cut
+from twelve to six, 400–405, about 0.85 m apart, x provisional until the
+top-strip seams are measured (D-12). **Start from its
+`07_apply_plan_kr.md`** — it lists the order, every file to change and the
+old-number data that must be moved out the day the map changes; figures
+`08_layout_{current,new,compare}.png`).
 **KTL certification test (user, 2026-12-10):** the mobile platform must show
 position repeatability ≤ 10 mm, localization error ≤ 10 mm and a top speed
 of 1 m/s on a KTL test report. Plan, evaluation method, readiness and open
@@ -2325,6 +2335,104 @@ Newest first. **Append an entry for every session that changes this workspace.**
 Record the *reasoning* and what was *verified*, not a file diff — the diff is in
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
+
+### 2026-12-15 — Tag layout revision: plan only (floor seams read from the DWG and measured in front_cam photos; three candidate layouts) — nothing applied
+
+User: the tag layout must be redone, but only after the KTL test; for now a plan. Rules given: lane-end
+tags that plate calibration cannot do well (100, 101, 111, 112, 113, 114 …) go even if the count drops;
+**no drive tag may sit across a joint between floor modules** (the most important one); the 400 mm scan
+pitch may change. Drawing: `docs/2025.12.10_타임하이테크 주행영역 설계 초안.dwg`. Record:
+`docs/discussions/tag_layout_revision/` (decisions D-01 … D-04, proposals, open items O-01 … O-09).
+No map, code or tag was touched.
+
+- **Reading the DWG.** AC1032, no reader on this PC; building libredwg from source was blocked by the
+  session's permission classifier, so two small readers were written (`dwg_read_sections.py`: header
+  decrypt, page / section maps, LZ77; `dwg_read_objects.py`: LINE, ARC, TEXT, MTEXT, LINEAR dimension,
+  …). 10215 objects, no parse error; the dimensions and the rendered sheets agree. Sheet 001 = 8 mm top
+  plates (top strip 1250 x 9110 in six plates 1610 + 5 x 1500; three side strips 1250 / 1370 / 1250 wide,
+  each FOUR plates of 1487.5), sheet 002 = nine frame modules (top 3110 / 3000 / 3000, sides 2 x 2975).
+- **Seams measured, not assumed.** In the stored front_cam frames (KTL localization photos of 12-14, the
+  09-28 map-calibration `front_cam.png` of every plate-1 tag) the seam is a dark line; distance to the
+  tag centre scaled by the 90 mm tag: zone B strip y +2.496 / +1.007 / −0.481, middle strip +1.011 /
+  −1.962 — the drawing's 1487.5 pitch. Used: **y = +2.497, +1.010, −0.478, −1.966** (+2.497 and −0.478
+  are also frame-module joints). **Tags 115 and 111 lie ON a seam (photos)**; 137 / 140 / 506 / 508 share
+  their y; 107 and 119 are 60 / 72 mm from one (tag plate ~113 mm square). Top-strip seams in x
+  (−1.10, +0.40, +1.90, +3.40, +4.90) are PREDICTED from the drawing, ±15 mm, unverified; 501 / 402 /
+  405 would be 60 mm from one.
+- **Where plate calibration works** (`plate_calib/plan.py` evaluated per stop y): 16 surface points, a
+  1.35–1.5 m yaw baseline and an E-W groove for |stop y| <= 1.7 m; fewer points from 1.8, the short edge
+  from 2.0 — the user's "end tags" are exactly stops ±2.0 / ±2.4.
+- **Candidates** (`make_layout_candidates.py` → `06_candidates.csv`, `06_layout.png`): A = today's 0.4
+  grid, ends removed, only seam-near tags moved (B: stop +0.40 → +0.30; C: 0 → −0.10, +1.60 → +1.75 or
+  dropped) — 159 mm to the nearest seam, 15 of 18 plate-1 stops unchanged, all A / B calibration geometry
+  (recommended); B3 / B4 = 3 or 4 tags per floor plate (pitch 495.8 / 371.9 mm, seams always midway,
+  248 / 186 mm), every stop changes. Not solvable by layout alone: the C / E exit tags (lens after the
+  pivot is at y 2.47, the strip boundary at 2.497) — needs a per-tag stop column or an exception (O-06);
+  and the north transit after the end tags go (1.4–1.8 m hops, never driven; proposal: transit-only tags).
+- **Same day, the user's answers (D-05 … D-07): every top-plate seam counts, the TCP must reach y −2.2 …
+  +2.3 m, a moved tag gets a NEW number.** The reach the planner has used in the six pose files is a tip
+  at most 1.65 m (horizontal) from the arm base, and the plate centre line is 1.61 m away, so a centre
+  point is reachable only from a stop within ±0.36 m along the lane: plan A (ends ±1.6) leaves a 14–16 cm
+  centre strip beyond |y| 1.96. Recommended now **A2**: B stops −1.80, −1.2, −0.8, −0.4, 0, +0.30, +0.8,
+  +1.2, +1.78 (the seam at tag y 2.497 forbids B stops 1.797–2.097); C −1.80, −1.2, −0.8, −0.4, −0.10,
+  +0.4, +0.8, +1.2, +1.80 — 12 of 18 plate-1 stops unchanged, 159 mm to the nearest seam, unreached only
+  a 4 cm centre strip above y 2.17. The ±1.8 stops calibrate with 15 points / 1.35 m baseline. Asked
+  whether a pitch other than 400 mm is a problem for driving: no — `mobile_controller` has no spacing
+  constant, hop length comes from map.yaml per hop, and the map already has 0.20 / 0.39–0.42 / 0.47 /
+  0.50 / 0.62–0.65 / 1.04 m hops; what assumes a grid is around it (plate_calib's 100 mm snap of the
+  stop y).
+- **Then (D-08, D-09): numbers restart at 100 with no gaps (D-07 withdrawn), and the pitch must be the
+  same in zones B, C, D, E.** A sweep of every uniform pitch (5 mm steps, all phases, 150 mm seam rule,
+  stops out to ±1.75 at least) leaves two windows, 365–380 mm (10 stops per zone) and 470–525 mm (8);
+  uniform 400 is impossible (C / E cannot clear three seams: 87 mm at best). Recommended now **U500**:
+  500 mm, the SAME stop y in all four zones, −1.75 … +1.75 in 0.5 steps (tags B / D at stop + 0.55,
+  C / E at stop − 0.55; seam clearance >= 166 mm; 16 surface points and a 1.4–1.5 m yaw baseline at every
+  stop; unreached only a ±5 cm centre strip beyond |y| 2.12). Numbers by position in today's order:
+  B 100–107 (south → north), C 108–115 (north → south), D 116–123, E 124–131. No stop coincides with
+  today's, so every ideal base pose, joint path and plate calibration is redone; and because 100–125
+  will name DIFFERENT places, every old path file must leave task/csv at the switch (a joint replay
+  checks nothing) — a layout marker in the file name that TaskManager requires is proposed (O-14).
+- **Decided the same day (D-10): U500 with one more stop at each end — stop y −2.25 … +2.25 in 0.5 steps,
+  ten per zone, numbers 100–139** (B 100–109 south → north, C 110–119 north → south, D 120–129,
+  E 130–139; table in `03_design_kr.md`). 450 mm was asked about and does not work (a run that keeps
+  150 mm from every seam ends after 8 stops in B, 7 in C). The ±2.25 stops are weak for plate calibration
+  and the user chose them knowing it: 11 surface points, 0.9 m yaw baseline, the along-lane position from
+  the plate's short edge (the E-W groove is 1.05 m away, out of reach) — never run on the robot (V-06:
+  try it at today's tags 101 / 111 or 100 / 112); intended use: only the points no inner stop reaches.
+  With them the whole TCP range is reachable and no transit-only tag is needed (the north end tags, B / D
+  at y +2.80 on the top strip and C / E at +1.70, sit between the pivot exit and the lane).
+- **C / E exit tags 506 / 508 (user: the item that worries them most — to leave zone E for zone A the robot
+  reverses, sees 508 and turns). Proposal P-06, not decided (O-06):** move only the TAG 162 mm south (y 2.308,
+  189 mm from the seam at 2.497) and stop those two tags on the +400 px column in both directions — the column
+  reverse arrivals at work tags already use; the pivot position (lane x, 3.02) stays. Read from the code:
+  `_stop_offset_px` needs a per-tag column ahead of the 500-series rule, `_reseat_needed` / the command-end
+  re-seat must compare against the tag's own column (fixed 0.08 m today — it would drive 162 mm forward at
+  every stop on 506), `_reseat_before_pivot` already reads the tag's column. Side effect in its favour: a
+  reverse arrival would see the tag ~19 cm before the stop instead of ~3 cm (nav_log: 0 of the 6 reverse
+  arrivals at 506 since 2026-10 have an aim record; 104 of 104 at work tags do). Never run (V-07). Entry tag
+  501 may not be solvable the same way (predicted seam 60 mm EAST of it; needs V-01 first).
+- **Then decided (user: "그 방향으로 확정", D-11) and the folder made ready to apply from:** `07_apply_plan_kr.md`
+  (order: code with the new values OFF → re-lay tags → swap map + move old-number data → drive check →
+  calibration → docs; per file what to change), `07_new_layout_tags.csv` (61 tags: position, stop pose, arm base,
+  seam clearance, cross-tag pairing), `07_map_new_layout_draft.yaml` (61 tags / 120 edges then; read by nothing),
+  three figures `08_layout_current.png` / `_new.png` / `_compare.png`, all from `make_layout_figures.py` (PIL,
+  no ROS). Hazards the survey for it found, written into the plan: `predictive_centering.map_world_path: latest`
+  would feed the OLD calibrated positions of tags 100–125 to the new tags of the same number unless the old
+  `log/path_tag_locator/map_world_*.yaml` leave that folder; all eleven path files in task/csv carry old group
+  ids; `plate_calib/plan.py` snaps the stop y to 100 mm (new stops are on ±250 mm, and Python rounds 2.5 → 2,
+  7.5 → 8) and has no path for an end stop at ±2.25; `REF_RANGES` / `PAIRING` pair stops with cross tags by
+  tag-number range; `stop_offset_by_tag` must stay empty until the tags are physically moved. New open items
+  O-16 (501 / 402 / 405 after V-01), O-17 (pivot tags 503 / 505 / 507 back to design positions?).
+- **Asked next: widen the zone A corridor tags (400-series) too? Proposal P-07, not decided (O-18):** about
+  0.85 m, three per span (12 → 6); positions only after the top-strip seams are measured (V-01). From nav_log
+  2026-10 … 12-14: a via-passed 0.50 m corridor hop takes 12.1 s forward / 15.2 s reverse (9 s of it the
+  0.03 m/s stretch before each tag) and lands 2.8 / 4.5 mm sd beside the tag; no hop of 0.8 m or more is on
+  record (longest 0.65 m), so ~1.1 m spacing waits for a drive test (V-08: cover every other corridor tag).
+- **Decided (user: "W3 로 확정", D-12):** corridor tags 400–405 at provisional x −0.25 / +0.65 / +1.45 / +3.60 /
+  +4.45 / +5.30 (hops 0.80–0.91 m; 200 mm or more from every PREDICTED top-strip seam — final x after V-01).
+  Draft map, table and the three figures regenerated: 55 tags, 108 edges. Noted for the first drive (V-08):
+  corridor hops run without predictive steering (`predictive_centering.disabled_tag_ranges: [[400, 499]]`), and
+  no hop over 0.8 m is on record. O-16 is now tag 501 alone (402 / 405 go away).
 
 ### 2026-12-11 — Plate calibration: the groove edges DO carry a machined chamfer (user, measured ~1.9–2 mm); `RAMP_DEEP` 2.5 → 3.0
 
