@@ -1681,5 +1681,133 @@ check([e['ra_model'] for e in es] == ['auto', 'flat'] and abs(es[0]['ra_mean'] -
 check(abs(row['ra_mean'] - 1.2612) < 1e-9 and row['execution_message'].endswith('[Ra model ra_flat_only]'),
       'the Ra map row takes the LAST estimate and names its model')
 
+
+# ------------------------------------------------------------------
+# Home via pose (user rule, 2026-12-14): the folded home is left and
+# entered only through the right-angle pose.
+# ------------------------------------------------------------------
+print('== home via pose: out of / into the folded home only through the right-angle pose')
+HOME_DEG = [-90.016, -122.950, 139.679, -60.929, -89.998, 0.001]
+VIA_DEG = [-90.0, -90.0, 90.0, -90.0, -90.0, 0.0]
+WORK_DEG = [-60.0, -70.0, 100.0, -120.0, -90.0, 10.0]
+
+
+class ViaRobot(FakeRobot):
+    def Mode(self, m):
+        return 0
+
+    def MoveCart(self, pose, tool, user, *a, **kw):
+        self.calls.append(('MoveCart', tool, tuple(round(v, 2) for v in pose)))
+        self.pose = [float(v) for v in pose]
+        return 0
+
+
+def via_controller(joints, via=True, real_home=False):
+    r = ViaRobot()
+    r.joints = list(joints)
+    a = make_controller(r)
+    a._home_joints_deg = list(HOME_DEG)
+    a._home_via_deg = list(VIA_DEG) if via else None
+    a._home_via_zone_deg = 10.0
+    if real_home:
+        a.move_to_home = types.MethodType(ArmController.move_to_home, a)
+    return r, a
+
+
+def movej(r):
+    return [list(c[2]) for c in r.calls if c[0] == 'MoveJ']
+
+
+def near(a, b):
+    return max(abs(x - y) for x, y in zip(a, b)) < 0.06
+
+
+r, a = via_controller(WORK_DEG, real_home=True)
+ok_ = a.move_to_home()
+mj = movej(r)
+check(ok_ is True and len(mj) == 2 and near(mj[0], VIA_DEG) and near(mj[1], HOME_DEG),
+      f'move_to_home from a working pose: via pose, then home ({len(mj)} MoveJ)')
+r, a = via_controller(VIA_DEG, real_home=True)
+a.move_to_home(); mj = movej(r)
+check(len(mj) == 1 and near(mj[0], HOME_DEG), 'move_to_home from the via pose: straight home')
+r, a = via_controller(HOME_DEG, real_home=True)
+a.move_to_home(); mj = movej(r)
+check(len(mj) == 1 and near(mj[0], HOME_DEG), 'move_to_home at home: one idempotent MoveJ, no via')
+r, a = via_controller([h + d for h, d in zip(HOME_DEG, (0, 5, -5, 3, 0, 0))], real_home=True)
+a.move_to_home(); mj = movej(r)
+check(len(mj) == 1 and near(mj[0], HOME_DEG), 'move_to_home from 5 deg off home (inside the zone): direct')
+r, a = via_controller(WORK_DEG, real_home=True)
+r.movej_error = 101
+ok_ = a.move_to_home(); mj = movej(r)
+check(ok_ is False and len(mj) == 1 and near(mj[0], VIA_DEG),
+      'via pose refused: move_to_home stops there, no direct move into the home, returns False')
+r, a = via_controller(WORK_DEG, via=False, real_home=True)
+a.move_to_home(); mj = movej(r)
+check(len(mj) == 1 and near(mj[0], HOME_DEG), 'no via pose configured: direct home move as before')
+
+TGT = [-159.0, 900.0, 300.0, 180.0, 0.0, 0.0]
+r, a = via_controller(HOME_DEG)
+ok_, msg_ = a.move_cart(TGT, linear=False)
+kinds = [c[0] for c in r.calls if c[0] in ('MoveJ', 'MoveCart', 'MoveL')]
+check(ok_ and msg_ == 'move_cart ok' and kinds == ['MoveJ', 'MoveCart'] and near(movej(r)[0], VIA_DEG)
+      and a.busy is False, f'move_cart out of the folded home: via pose first, then the target {kinds}')
+r, a = via_controller(WORK_DEG)
+ok_, msg_ = a.move_cart(TGT)
+kinds = [c[0] for c in r.calls if c[0] in ('MoveJ', 'MoveCart', 'MoveL')]
+check(ok_ and kinds == ['MoveL'], 'move_cart from a working pose: no via move')
+r, a = via_controller(HOME_DEG)
+r.movej_error = 101
+ok_, msg_ = a.move_cart(TGT)
+kinds = [c[0] for c in r.calls if c[0] in ('MoveJ', 'MoveCart', 'MoveL')]
+check((not ok_) and msg_.startswith('move_cart failed: home via pose') and kinds == ['MoveJ']
+      and a.busy is False, f'via pose refused: move_cart fails with the reason, target never sent ({msg_})')
+r, a = via_controller(HOME_DEG)
+ok_, msg_ = a.jog('z', 5.0)
+kinds = [c[0] for c in r.calls if c[0] in ('MoveJ', 'MoveCart', 'MoveL')]
+check(ok_ and kinds == ['MoveL'], 'a Cartesian jog at the home pose stays a jog (no via move)')
+
+r, a = via_controller(HOME_DEG)
+ok_, msg_ = a.move_joint(WORK_DEG); mj = movej(r)
+check(ok_ and msg_ == 'move_joint ok' and len(mj) == 2 and near(mj[0], VIA_DEG) and near(mj[1], WORK_DEG),
+      'move_joint out of the folded home: via pose, then the target')
+r, a = via_controller(HOME_DEG)
+ok_, msg_ = a.move_joint(VIA_DEG); mj = movej(r)
+check(ok_ and len(mj) == 1 and near(mj[0], VIA_DEG), 'move_joint home -> the via pose itself: one MoveJ')
+r, a = via_controller(WORK_DEG)
+ok_, msg_ = a.move_joint(HOME_DEG); mj = movej(r)
+check(ok_ and len(mj) == 2 and near(mj[0], VIA_DEG) and near(mj[1], HOME_DEG),
+      'move_joint from a working pose INTO the folded home: via pose first')
+r, a = via_controller(VIA_DEG)
+ok_, msg_ = a.move_joint(HOME_DEG); mj = movej(r)
+check(ok_ and len(mj) == 1, 'move_joint via pose -> home: direct')
+r, a = via_controller(WORK_DEG)
+ok_, msg_ = a.move_joint([w + 5 for w in WORK_DEG]); mj = movej(r)
+check(ok_ and len(mj) == 1, 'move_joint between two working poses: direct')
+r, a = via_controller(HOME_DEG)
+ok_, msg_ = a.jog_joint('j2', 3.0); mj = movej(r)
+check(ok_ and len(mj) == 1 and abs(mj[0][1] - (HOME_DEG[1] + 3.0)) < 0.06,
+      'a joint jog at the home pose stays a jog (no via move)')
+
+r, a = via_controller(HOME_DEG)
+a.execute_scan_points([joint_pt(1), joint_pt(2)])
+mj = movej(r)
+check(len(mj) == 3 and near(mj[0], VIA_DEG) and a.homed == [1],
+      f'a scan starting in the folded home: via pose before its first row ({len(mj)} MoveJ)')
+sp = [c for c in r.calls if c[0] in ('SetSpeed', 'MoveJ')]
+i_via = [k for k, c in enumerate(sp) if c[0] == 'MoveJ'][0]
+i_row = [k for k, c in enumerate(sp) if c[0] == 'MoveJ'][1]
+check(sp[i_via - 1] == ('SetSpeed', 30) and sp[i_row - 1][0] == 'SetSpeed'
+      and sp[i_row - 1] == sp[i_via - 2],
+      f"the row's speed is set again after the via move ({sp[i_via - 2:i_row]})")
+r, a = via_controller(WORK_DEG)
+a.execute_scan_points([joint_pt(1), joint_pt(2)])
+check(len(movej(r)) == 2, 'a scan starting from a working pose: no via move')
+r, a = via_controller(HOME_DEG)
+r.movej_error = 101
+a.execute_scan_points([joint_pt(1)])
+row = {x['point_id']: x for x in a.last_results}[1]
+check(row['success'] is False and 'via pose' in row['execution_message'],
+      f"via pose refused in a scan: the point fails with the reason ({row['execution_message']})")
+
 print(f'\n{N_OK} ok, {N_FAIL} failed')
 sys.exit(1 if N_FAIL else 0)

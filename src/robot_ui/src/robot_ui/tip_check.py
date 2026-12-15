@@ -240,16 +240,30 @@ def _task_state(bridge):
     return (bridge.cached_states() or {}).get('task_state')
 
 
-def _wait_task(ctx, name, timeout_s, ack_s=GOTO_ACK_S):
+def _wait_task(ctx, name, timeout_s, ack_s=GOTO_ACK_S, finished=None):
     """Wait for task_executor to pick `name` up and return to IDLE.
-    Returns (ok, message); ok=False on cancel / timeout / ERROR seen."""
+    Returns (ok, message); ok=False on cancel / timeout / ERROR seen.
+
+    `finished` (callable -> bool): independent evidence that the task has
+    already run. A task can start AND complete between two polls — a GOTO
+    to the tag the base is standing on takes ~60 ms (2026-12-14: two runs
+    ended "did not start goto_105 within 20s" that way). The executor's
+    completion note alone is not enough to accept that, because the latched
+    /task_state is republished with a fresh stamp whenever the battery
+    moves and an EARLIER run of the same task leaves the same note; so the
+    note counts only together with `finished()`."""
     t0 = time.time()
     seen = False
+    done_note = f"'{name}' completed"
     while time.time() - t0 < ack_s:
         ts = _task_state(ctx.bridge)
         if ts and ts.get('task') == name and ts.get('stamp', 0) >= t0 - 1.0:
             seen = True
             break
+        if (finished is not None and ts and ts.get('state') == 'IDLE' and ts.get('task') is None
+                and ts.get('stamp', 0) >= t0 and done_note in (ts.get('note') or '')
+                and finished()):
+            return True, ts.get('note') or ''
         if not ctx.sleep(0.2):
             return False, 'cancelled'
     if not seen:
@@ -270,13 +284,25 @@ def _wait_task(ctx, name, timeout_s, ack_s=GOTO_ACK_S):
     return False, f'{name} still running after {timeout_s:.0f}s'
 
 
+def _mobile_seq(bridge):
+    """mobile_node's finished-move counter (0 when no state has arrived)."""
+    try:
+        return int((bridge.mobile_snapshot() or {}).get('seq', 0) or 0)
+    except Exception:
+        return 0
+
+
 def _goto(ctx, tag):
     """GOTO <tag> through /task_command; verified on mobile_node's result."""
     bridge = ctx.bridge
     name = f'goto_{tag}'
+    seq0 = _mobile_seq(bridge)
     t_cmd = time.time()
     bridge.send_task_command(f'GOTO {tag}')
-    ok, msg = _wait_task(ctx, name, GOTO_TIMEOUT_S)
+    # mobile_node stamps every finished goto with a new seq, an "already at
+    # the target tag" one included
+    ok, msg = _wait_task(ctx, name, GOTO_TIMEOUT_S,
+                         finished=lambda: _mobile_seq(bridge) > seq0)
     if not ok:
         return False, msg, t_cmd
     st = bridge.mobile_snapshot() or {}

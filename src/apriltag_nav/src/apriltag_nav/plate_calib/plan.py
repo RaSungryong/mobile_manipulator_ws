@@ -239,6 +239,54 @@ def plan_for_tag(tag, map_tags=None):
     return plan_tag(stop_for_tag(tag, map_tags))
 
 
+EXTRA_REACH_MAX = REACH_MAX                  # flange reach limit of an extra crossing's two ends
+
+
+def extra_crossing(stop, name, kind, feature, at):
+    """An ADDITIONAL crossing for the groove probe's consistency check (O-22) -
+    never part of a calibration.  A stop's own plan has exactly the features
+    its pose needs (two N-S crossings, one E-W groove), so nothing in it says
+    whether the arm MODEL is right; one more feature of known position does.
+
+    kind 'ns': the groove along y at plate x = `feature`, crossed at y = `at`
+               (from the robot's side into the plate, like the plan's own).
+    kind 'ew': the groove along x at plate y = `feature`, crossed at x = `at`.
+    Refused (ValueError) when the groove does not exist, the pass is not on
+    lands at both ends, runs over a recess / notch / the rim, is closer than
+    INTERSECTION_KEEPOUT to a groove intersection, or an end is outside the
+    plan's flange reach band."""
+    s, feature, at = stop.side, float(feature), float(at)
+    if name in ('x_ns_lo', 'x_ns_hi', 'x_ew', 'x_edge') or not str(name).startswith('x_'):
+        raise ValueError('extra crossing name %r: use a new name that starts with x_ (e.g. x_ew2, x_ns_mid)' % (name,))
+    if kind == 'ns':
+        if not any(abs(feature - xg) < 1e-6 for xg in g.NS_GROOVES):
+            raise ValueError('%s: no N-S groove at x = %+.0f (grooves: %s)' % (name, feature, list(g.NS_GROOVES)))
+        if not _clear_of_intersections(at):
+            raise ValueError('%s: y = %+.0f is within %.0f mm of an E-W groove (an intersection has no walls)'
+                             % (name, at, INTERSECTION_KEEPOUT))
+        a, b = (feature + s * CROSS_HALF, at), (feature - s * CROSS_HALF, at)
+    elif kind == 'ew':
+        if not any(abs(feature - yg) < 1e-6 for yg in g.EW_GROOVES):
+            raise ValueError('%s: no E-W groove at y = %+.0f (grooves: %s)' % (name, feature, list(g.EW_GROOVES)))
+        if any(abs(at - xg) < INTERSECTION_KEEPOUT for xg in g.NS_GROOVES):
+            raise ValueError('%s: x = %+.0f is within %.0f mm of a N-S groove (an intersection has no walls)'
+                             % (name, at, INTERSECTION_KEEPOUT))
+        a, b = (at, feature - CROSS_HALF), (at, feature + CROSS_HALF)
+    else:
+        raise ValueError('%s: kind %r (use "ns" or "ew")' % (name, kind))
+    for end, (x, y) in (('start', a), ('end', b)):
+        if not g.on_land(x, y, 10.0):
+            raise ValueError('%s: its %s (%+.0f, %+.0f) is not on a land 10 mm clear of every feature' % (name, end, x, y))
+        rr = flange_reach(s * (y - stop.stop_y), stop.arm_dist - s * x)
+        if not (REACH_MIN <= rr <= EXTRA_REACH_MAX):
+            raise ValueError('%s: flange reach %.0f mm at its %s (allowed %.0f .. %.0f)'
+                             % (name, rr, end, REACH_MIN, EXTRA_REACH_MAX))
+    xs, ys = np.linspace(a[0], b[0], 101), np.linspace(a[1], b[1], 101)
+    if not np.all(np.isfinite(g.height(xs, ys))):
+        raise ValueError('%s: the pass runs over a recess, a notch or off the plate' % name)
+    return Crossing(str(name), kind, feature, a, b)
+
+
 def end_stop_neighbour(stop):
     """The stop y of the second-from-end stop whose measured edge-to-groove
     distance an END stop should use (D-20), or None when this stop measures

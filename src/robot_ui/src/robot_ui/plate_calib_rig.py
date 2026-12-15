@@ -445,6 +445,9 @@ class Options(object):
     probe_step_mm = 0.5
     probe_half_mm = 30.0
     probe_surface_points = None
+    probe_backward = True      # False: forward passes only
+    probe_extra = None         # [(name, 'ns' | 'ew', groove position, crossed at)]: ARM MODEL CHECK instead of the
+                               # waveform passes - the calibration procedure over the tag's plan + these crossings
 
     def __init__(self, **kw):
         for k, v in kw.items():
@@ -462,13 +465,14 @@ def session_dir(name):
     return os.path.join(paths.PLATE_CALIB_DIR, name)
 
 
-def dry_run(ctx, o, tags_map):
-    """Nothing moves: the plan of every tag through the chain at its DESIGN stop pose."""
+def dry_run(ctx, o, tags_map, plans=None):
+    """Nothing moves: the plan of every tag through the chain at its DESIGN stop pose.
+    plans: {tag: TagPlan} to use instead of the tag's own plan (the probe's extra crossings)."""
     tip_off = tf_chain.tip_offset_mm()
     ctx.log('DRY RUN - design stop poses from map.yaml, nothing moves; tip offset %s mm' % np.round(tip_off, 1).tolist())
     for tag in o.tags:
         try:
-            plan = pl.plan_for_tag(tag, tags_map)
+            plan = (plans or {}).get(tag) or pl.plan_for_tag(tag, tags_map)
         except (KeyError, ValueError) as e:
             ctx.log('  tag %s: %s' % (tag, e))
             continue
@@ -674,29 +678,59 @@ def run_groove_probe(ctx, o, view_fn=None):
         return
     tag = int(o.tags[0])
     plan = pl.plan_for_tag(tag, tags_map)
+    for spec in (o.probe_extra or ()):
+        try:
+            plan.crossings.append(pl.extra_crossing(plan.stop, *spec))
+        except (ValueError, TypeError) as e:
+            ctx.log('REFUSED: extra crossing %r - %s' % (spec, e))
+            return
+    check_mode = bool(pb.extras_of(plan))
     crossings = list(o.probe_crossings or pb.default_crossings(plan))
+    ways = (0, 1) if o.probe_backward else (0,)
+    if check_mode:
+        ctx.log('ARM MODEL CHECK (O-22): the calibration procedure over tag %d plus %s' % (tag, ', '.join(
+            '%s = %s groove %+.0f from %s to %s' % (c.step, c.kind, c.feature, c.a, c.b)
+            for c in plan.crossings if c.step in pb.extras_of(plan))))
     if o.dry_run:
-        dry_run(ctx, o, tags_map)
-        ctx.log('  probe passes: %s, %.2f mm steps, groove centre +- %.0f mm' % (
-            [n for c in crossings for n in pb.pass_names(c)], o.probe_step_mm, o.probe_half_mm))
+        dry_run(ctx, o, tags_map, {tag: plan})
+        if check_mode:
+            ctx.log('  model check steps: %s; about %d readings, %.0f min' % (
+                ' '.join(plan.steps()), 210 + 105 * len(plan.crossings), (210 + 105 * len(plan.crossings)) * 1.15 / 60.0))
+        else:
+            ctx.log('  probe passes: %s, %.2f mm steps, groove centre +- %.0f mm' % (
+                [pb.pass_names(c)[w] for c in crossings for w in ways], o.probe_step_mm, o.probe_half_mm))
         return
     lift_mm = _preflight(ctx, o)
     if lift_mm is None:
         return
     tip_off = tf_chain.tip_offset_mm()
     model = sn.SensorModel.from_config()
-    name = o.session or ('probe_' + time.strftime('%Y%m%d_%H%M%S'))
+    name = o.session or (('check_' if check_mode else 'probe_') + time.strftime('%Y%m%d_%H%M%S'))
     sdir = session_dir(name)
-    ctx.log('groove waveform probe (V-05): tag %d, crossings %s, step %.2f mm, session %s'
-            % (tag, crossings, o.probe_step_mm, sdir))
+    if check_mode:
+        ctx.log('arm model check: tag %d, steps %s, session %s' % (tag, ' '.join(plan.steps()), sdir))
+    else:
+        ctx.log('groove waveform probe (V-05): tag %d, crossings %s, step %.2f mm, session %s'
+                % (tag, crossings, o.probe_step_mm, sdir))
     rig, why = _arrive(ctx, o, tag, plan, lift_mm, tip_off, view_fn)
     if rig is None:
         ctx.log('NOT started - %s' % why)
         return
     try:
         t0 = time.time()
+        if check_mode:
+            out = pb.run_model_check(rig, sdir, plan, model, pr.Config(**(o.config or {})), lift_mm)
+            ctx.log('model check: %s%s  (%d readings, %d moves, %.0f s)' % (
+                out['status'].upper(), ' - ' + out['reason'] if out.get('reason') else '',
+                rig.n_reads, rig.n_moves, time.time() - t0))
+            for line in _result_lines(out) + pb.model_check_lines(out.get('model_check'), ' [planner URDF]'):
+                ctx.log('   ' + line)
+            ctx.log('records: %s   other arm models on the same record: python3 src/apriltag_nav/tools/plate_calib_tool.py '
+                    'modelcheck %s' % (sdir, name))
+            rig.stow()
+            return
         out = pb.run_probe(rig, sdir, plan, model, pr.Config(**(o.config or {})), crossings, o.probe_step_mm,
-                           o.probe_half_mm, o.probe_surface_points, lift_mm)
+                           o.probe_half_mm, o.probe_surface_points, lift_mm, o.probe_backward)
         ctx.log('probe: %s%s  (%d readings, %d moves, %.0f s)' % (
             out['status'].upper(), ' - ' + out['reason'] if out.get('reason') else '',
             rig.n_reads, rig.n_moves, time.time() - t0))

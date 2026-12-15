@@ -601,7 +601,14 @@ class ArmControllerNode:
         with self._exec_lock:
             self._publish_status('busy')
             try:
-                self.arm.move_to_home()
+                reached = self.arm.move_to_home()
+                if reached is False:
+                    # 2026-12-14: move_to_home reports a refused MoveJ (the
+                    # via pose or the home itself) instead of always "home"
+                    self._bump(False, 'move_home failed: MoveJ refused (see the arm_node log)')
+                    return TriggerResponse(
+                        success=False,
+                        message="home pose NOT reached: MoveJ refused (see the arm_node log)")
                 self._bump(True, 'move_home ok')
                 return TriggerResponse(success=True, message="home")
             except Exception as e:

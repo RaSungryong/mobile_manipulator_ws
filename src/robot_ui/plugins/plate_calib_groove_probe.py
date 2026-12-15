@@ -28,12 +28,28 @@ import importlib
 DRY_RUN = True                   # True: print the plan, nothing moves
 PLATE_IS_CLEAR = False        # set True once the mould and the six cross tags are off the plate
 
-TAG = 103
+TAG = 105
 CROSSINGS = None                # None = ['x_ns_lo', the tag's 'x_ew' / 'x_edge']; or e.g. ['x_ns_lo']
 STEP_MM = 0.5                   # distance between readings (0.2 = finer edges, 2.5x the time)
 HALF_MM = 30.0                  # a groove pass covers the groove centre +- this
 SURFACE_POINTS = None           # None = all of the tag's surface points; a number = only the first N (>= 6)
 SESSION = None                  # None = probe_<date>_<time>
+BACKWARD = True                 # False: forward passes only (half the time; both ways agreed to 0.01 mm)
+# ARM MODEL CHECK (O-22) - a different run from the waveform passes above.  Give EXTRA crossings of
+# grooves the tag's own plan does not use, as (name, 'ns' | 'ew', groove position, crossed at): the
+# script then runs the CALIBRATION procedure (surface points, x_ns_lo, x_ns_hi, the tag's E-W groove,
+# then the extras), solves the stop's pose from the standard crossings and reports where each extra
+# groove READS against where the plate has it.  A right arm model reads them all within ~0.3 mm;
+# the URDF alone is expected to read the second E-W groove 14 - 23 mm off.  Record: check_<stamp>/
+# (a check record, not a calibration session).  STEP_MM / HALF_MM / CROSSINGS / BACKWARD /
+# SURFACE_POINTS are not used then.
+# About 20 - 25 min.  For tag 104 (stop y = -800):
+#   EXTRA = [('x_ew2', 'ew', 0, -860), ('x_ns_mid', 'ns', -600, -800), ('x_ns300', 'ns', -300, -600),
+#            ('x_ew_near', 'ew', -1200, -750)]
+# For tag 105 (stop y = -400):
+#   EXTRA = [('x_ew2', 'ew', -1200, -860), ('x_ns_mid', 'ns', -600, -400), ('x_ns300', 'ns', -300, -400),
+#            ('x_ew_near', 'ew', 0, -750)]
+EXTRA = None
 
 UNDOCK_IF_CHARGING = True
 CONFIG = {}                     # procedure.Config overrides
@@ -51,4 +67,4 @@ def run(ctx):
         tags=[TAG], session=SESSION, plate_is_clear=PLATE_IS_CLEAR, dry_run=DRY_RUN,
         undock_if_charging=UNDOCK_IF_CHARGING, config=CONFIG, rig=RIG,
         probe_crossings=CROSSINGS, probe_step_mm=STEP_MM, probe_half_mm=HALF_MM,
-        probe_surface_points=SURFACE_POINTS))
+        probe_surface_points=SURFACE_POINTS, probe_backward=BACKWARD, probe_extra=EXTRA))

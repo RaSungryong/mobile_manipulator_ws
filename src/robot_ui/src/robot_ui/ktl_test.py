@@ -4,9 +4,13 @@
 KTL mobile-platform tests (docs/ktl_mobilerobot_test, 2026-12-10) — the
 sequences behind the three Scripts-tab plugins:
 
-    ktl_repeatability   item 1: round trips between two tags; at every
-                        arrival the at-rest "tag centre vs FOV centre"
-                        offset; 10 per tag; mean deviation per tag <= 10 mm
+    ktl_repeatability   item 1 (method of 2026-12-14, run_tcp_repeatability
+                        at the end of this file): stops 106 <-> 105; at
+                        each stop the arm goes to two taught poses P1, P2
+                        over the plate and hand_cam reads a fixed tag
+                        under each; mean of the two points' deviations
+                        <= 10 mm. (The 2026-12-10 method — front_cam, base
+                        only — is run_repeatability, kept as a reference.)
     ktl_localization    item 2: ten tags, one arrival each; recognised tag
                         id + the same offset; mean <= 10 mm
     ktl_speed_test      item 3: straight top-speed run from where the
@@ -49,9 +53,12 @@ from robot_ui.tip_check import (HOME_JOINT_TOL_DEG, _arm_pose, _goto, _lift_m,
 KTL_DIR = getattr(paths, 'KTL_TEST_DIR',
                   os.path.join(paths.LOG_DIR, 'apriltag_nav', 'ktl_test'))
 SPEED_DIR = os.path.join(KTL_DIR, 'speed')
+# photos of items 1 and 2, one folder per run (named like the run's record)
+IMAGE_ROOT = os.path.join(paths.RESULTS_DIR, 'ktl_test')
 SPEED_RUNS_CSV = os.path.join(SPEED_DIR, 'speed_runs.csv')
 
 LIMIT_MM = 10.0                      # the target of items 1 and 2
+SPEED_GOAL_MPS = 1.0                 # the target of item 3 (the report's goal line)
 # Item 3 ladder: (stage speed, clean runs needed before going ABOVE it).
 LADDER = [(0.3, 1), (0.5, 2), (0.7, 2), (0.85, 2)]
 CLEAN_LATERAL_M = 0.10               # a clean run stays this close to its line
@@ -381,19 +388,23 @@ def run_repeatability(ctx, s):
 
 # ================================================================ item 2
 LOCAL_COLS = ['order', 'time', 'commanded_tag', 'recognised_tag', 'match', 'x_mm', 'y_mm',
-              'd_mm', 'frames', 'sd_x_mm', 'sd_y_mm', 'valid', 'note', 'battery_pct']
+              'd_mm', 'frames', 'sd_x_mm', 'sd_y_mm', 'valid', 'note', 'image', 'battery_pct']
 
 
 class LocalizeSettings:
     def __init__(self, tags, frames=15, settle_s=1.0, max_retries=1, limit_mm=LIMIT_MM,
-                 undock_if_charging=True, dry_run=False, root=None):
+                 undock_if_charging=True, dry_run=False, root=None, save_images=True,
+                 image_root=None, report=True):
         self.tags = [int(t) for t in tags]
         self.frames, self.settle_s = int(frames), float(settle_s)
         self.max_retries, self.limit_mm = int(max_retries), float(limit_mm)
         self.undock_if_charging, self.dry_run, self.root = undock_if_charging, dry_run, root
+        # one raw front_cam frame per stop + the camera model beside them
+        # (results/ktl_test/<session>/), and the report page made from them
+        self.save_images, self.image_root, self.report = bool(save_images), image_root, bool(report)
 
     def as_dict(self):
-        return {k: v for k, v in self.__dict__.items() if k != 'root'}
+        return {k: v for k, v in self.__dict__.items() if k not in ('root', 'image_root')}
 
 
 def run_localization(ctx, s):
@@ -418,7 +429,13 @@ def run_localization(ctx, s):
         return None
 
     rec = Record('localization', LOCAL_COLS, s.as_dict(), s.root)
-    ctx.log(f'record: {rec.dir}')
+    img_dir = os.path.join(s.image_root or IMAGE_ROOT, os.path.basename(rec.dir))
+    ctx.log(f'record: {rec.dir}' + (f'  images: {img_dir}' if s.save_images else ''))
+    if s.save_images:
+        why = _save_front_cam_model(ctx.bridge, img_dir)
+        if why:
+            ctx.log(f'note: camera.yaml not written ({why}) — the photos are saved, but a '
+                    'report cannot be made from them')
     good = []
     stopped = None
     try:
@@ -431,7 +448,12 @@ def run_localization(ctx, s):
                 m, note = _arrive(ctx, tag, s)
                 valid = m is not None
                 match = bool(valid and m['tag'] == tag)
+                image = None
+                if valid and s.save_images:
+                    image = _save_frame(ctx.bridge, 'front_cam',
+                                        os.path.join(img_dir, f't{i:02d}_tag{tag}.png'))
                 rec.row(order=i, time=time.strftime('%H:%M:%S'), commanded_tag=tag,
+                        image=os.path.basename(image) if image else None,
                         recognised_tag=m['tag'] if m else None,
                         match=int(match) if valid else None,
                         x_mm=_r(m['x_mm']) if m else None, y_mm=_r(m['y_mm']) if m else None,
@@ -479,6 +501,8 @@ def run_localization(ctx, s):
     else:
         ctx.log(f"item 2: {'PASS' if passed else 'FAIL'} (limit {s.limit_mm:g} mm) — {rec.dir}")
     summary['dir'] = rec.dir
+    if s.save_images and s.report and st['n']:
+        summary['report'] = _auto_report(ctx, 'loc', img_dir, s.limit_mm)
     return summary
 
 
@@ -744,6 +768,10 @@ def run_speed(ctx, s):
     ctx.log('Measure the travelled distance with a tape and write it into tape_distance_m of '
             'that row. If anything looked wrong (shaking, a sound, the arm swinging), add '
             f"'{run_id}' to REJECT_RUNS and do not raise the speed.")
+    if getattr(s, 'report', True) and detail.get('log') and os.path.isfile(str(detail['log'])):
+        ctx.log(f"drive log of run {run_id} (every 0.5 s; * = measured speed at or above "
+                f"{SPEED_GOAL_MPS:g} m/s):")
+        _auto_report(ctx, 'speed', detail['log'], SPEED_GOAL_MPS, runs_csv=s.runs_csv)
     _a, _w, counts = ladder_check(9.9, read_speed_runs(s.runs_csv), s.ladder, s.reject_runs)
     nxt = next((st for st, n in s.ladder if counts[st] < n), None)
     if nxt is None:
@@ -763,3 +791,666 @@ def paths_max_speed():
         return float(cfg['robot']['speed_test']['max_speed_mps'])
     except Exception:
         return 1.0
+
+
+# ================================================================ item 1, TCP (2026-12-14)
+# The item-1 method since 2026-12-14 (05_decisions_kr.md D-11, D-12): the
+# repeatability of the ARM's tool after a transfer, not of the base alone.
+# The base alternates between two stops (106, 105). At each stop the arm is
+# sent to the same two taught poses P1, P2 over the plate — world poses,
+# converted through that arrival's /robot_pose exactly like a pose-mode scan
+# — and hand_cam reads where a tag FIXED on the plate under each pose sits
+# in its frame. The scatter of that position over all visits (both stops
+# pooled, `count` per stop) is the point's deviation; the mean of the two
+# points' deviations is the value, <= 10 mm to pass.
+#
+# `run_repeatability` above (front_cam, base only — the 2026-12-10 method,
+# D-03, withdrawn) is kept as a base-only reference measurement; no plugin
+# runs it.
+#
+# P1 / P2 are TAUGHT: the operator jogs the arm to the pose at one of the
+# stops and `teach_point` (tools/ktl_teach_point.py) stores it as a world
+# pose of the flange. Two forms are stored, and the run uses the one that
+# matches how arm_node is commanding:
+#   world_T_physical  the flange where it PHYSICALLY is under the joint zero
+#                     offsets (FK(q + dq) in xy and rotation, the reading's
+#                     z) — replayed with move_cart(physical=True), the path
+#                     a pose-mode scan takes. Replaying it at the taught
+#                     stop reproduces the taught joints.
+#   world_T_reading   the controller's own reading — replayed with
+#                     physical=False when the command-side offsets are off.
+TCP_POINTS_PATH = os.path.join(paths.CONFIG_DIR, 'ktl_tcp_points.yaml')
+TCP_IMAGE_ROOT = IMAGE_ROOT
+TCP_LIFT_TOL_MM = 2.0
+
+TCP_COLS = ['visit', 'time', 'from_tag', 'stop_tag', 'point', 'marker_id', 'x_mm', 'y_mm',
+            'range_mm', 'yaw_deg', 'frames', 'sd_x_mm', 'sd_y_mm', 'valid', 'used', 'note',
+            'robot_x', 'robot_y', 'theta_deg', 'lift_mm', 'target_x', 'target_y', 'target_z',
+            'target_rx', 'target_ry', 'target_rz', 'tcp_x', 'tcp_y', 'tcp_z', 'tcp_rx',
+            'tcp_ry', 'tcp_rz', 'j1', 'j2', 'j3', 'j4', 'j5', 'j6', 'image', 'battery_pct']
+TCP_SUMMARY_COLS = ['point', 'marker_id', 'n', 'mean_x_mm', 'mean_y_mm', 'l_bar_mm', 'l_max_mm',
+                    'stop_a', 'n_a', 'l_bar_a_mm', 'stop_b', 'n_b', 'l_bar_b_mm',
+                    'between_stops_mm']
+
+
+def _np():
+    import numpy as np
+    return np
+
+
+def arm_T_world(pose, lift_m):
+    """4x4 (m): p_arm = T . p_world, from the transform a pose-mode scan
+    uses (`transform_world_to_arm` with the arrival /robot_pose and the
+    lift). World z is that transform's datum; the same function converts
+    both ways here, so the datum cancels."""
+    np = _np()
+    from apriltag_nav.arm_transform import transform_world_to_arm
+    from robot_ui.tip_check import world_to_arm_R
+    p0, _ = transform_world_to_arm(dict(x=0.0, y=0.0, z=0.0, rx=0, ry=0, rz=0), pose, lift_m)
+    Rm = world_to_arm_R(pose, lift_m)
+    if (np.max(np.abs(Rm.T @ Rm - np.eye(3))) > 1e-6) or abs(np.linalg.det(Rm) - 1.0) > 1e-6:
+        raise ValueError('world -> arm is not a rigid rotation (tilted mount?) — the taught '
+                         'pose cannot be carried between stops this way')
+    T = np.eye(4)
+    T[:3, :3] = Rm
+    T[:3, 3] = np.asarray(p0, dtype=float) / 1000.0
+    return T
+
+
+def _inv4(T):
+    np = _np()
+    Ti = np.eye(4)
+    Ti[:3, :3] = T[:3, :3].T
+    Ti[:3, 3] = -T[:3, :3].T @ T[:3, 3]
+    return Ti
+
+
+def physical_flange_T(tcp_pose, joints_deg, corrector=None):
+    """(T 4x4 m in the arm frame, applied) — the pose to ask for with
+    move_cart(physical=True) so that the controller ends at `tcp_pose`
+    with `joints_deg`: the reading times the offsets' effect D(q), with the
+    reading's z kept (the xy-only mode arm_node runs). applied False = no
+    joint offsets loaded, T is the reading."""
+    from apriltag_nav import joint_offset_cmd as JC
+    C = JC.pose_to_T(tcp_pose)
+    corr = corrector if corrector is not None else JC.load_default(skip_z=True)
+    if not corr.enabled:
+        return C, False
+    P = C @ corr.offset_effect(joints_deg)
+    P[2, 3] = C[2, 3]
+    return P, True
+
+
+def load_tcp_points(path=None):
+    path = path or TCP_POINTS_PATH
+    if not os.path.exists(path):
+        return {}
+    with open(path) as f:
+        return (yaml.safe_load(f) or {}).get('points') or {}
+
+
+def teach_point(name, tcp_pose, joints_deg, robot_pose, lift_m, marker=None, path=None,
+                corrector=None, pose_source='arrival'):
+    """Store the arm's CURRENT pose as taught point `name` (P1 / P2).
+
+    tcp_pose [x y z mm, rx ry rz deg] and joints_deg from ONE /arm/state;
+    robot_pose = dict(x, y, theta, id) of the stop the base is standing on;
+    marker = dict(id, x_mm, y_mm, range_mm) of the tag hand_cam sees now
+    (optional — recorded so the run can say how far the view moved).
+    Returns the stored entry."""
+    from apriltag_nav import joint_offset_cmd as JC
+    from robot_ui.tip_check import _Pose
+    name = str(name).upper()
+    pose = _Pose(robot_pose['x'], robot_pose['y'], robot_pose['theta'])
+    T_AW = arm_T_world(pose, lift_m)
+    C = JC.pose_to_T(tcp_pose)
+    P, applied = physical_flange_T(tcp_pose, joints_deg, corrector)
+    W = _inv4(T_AW)
+    entry = {
+        'taught': time.strftime('%Y-%m-%d %H:%M:%S'),
+        'stop_tag': int(robot_pose['id']),
+        'robot_pose': {'x': float(robot_pose['x']), 'y': float(robot_pose['y']),
+                       'theta_deg': float(robot_pose['theta']), 'source': pose_source},
+        'lift_mm': round(float(lift_m) * 1000.0, 2),
+        'tcp_reading_arm': [round(float(v), 4) for v in tcp_pose[:6]],
+        'joints_deg': [round(float(v), 4) for v in joints_deg[:6]],
+        'joint_offsets_applied': bool(applied),
+        'world_T_physical': [[float(v) for v in row] for row in (W @ P)],
+        'world_T_reading': [[float(v) for v in row] for row in (W @ C)],
+        'marker': marker,
+    }
+    path = path or TCP_POINTS_PATH
+    data = {}
+    if os.path.exists(path):
+        with open(path) as f:
+            data = yaml.safe_load(f) or {}
+    data.setdefault('points', {})[name] = entry
+    data['note'] = ('KTL item 1 taught poses (robot_ui.ktl_test.teach_point). World poses of '
+                    'the arm flange; regenerate by teaching again, do not edit by hand.')
+    tmp = path + '.tmp'
+    with open(tmp, 'w') as f:
+        yaml.safe_dump(data, f, sort_keys=False, allow_unicode=True)
+    os.replace(tmp, path)
+    return entry
+
+
+def tcp_target(entry, pose, lift_m, physical=True, T_AW=None):
+    """Arm-frame pose [x y z mm, rx ry rz deg] of a taught point at the
+    stop described by `pose` / `lift_m` (or by a ready `T_AW` =
+    arm_T_world(pose, lift_m): it costs several config reads, so a caller
+    with more than one point computes it once)."""
+    np = _np()
+    from apriltag_nav import joint_offset_cmd as JC
+    W = np.asarray(entry['world_T_physical' if physical else 'world_T_reading'], dtype=float)
+    return JC.T_to_pose((arm_T_world(pose, lift_m) if T_AW is None else T_AW) @ W)
+
+
+def hand_cam_scale(tag_size_m):
+    """Factor that turns hand_cam's pose_x/y/z into true metres for a tag of
+    `tag_size_m`: the detector solves the pose for ITS configured size
+    (robot.yaml robot_camera.tag_size.hand_cam) and a tag pose scales
+    linearly with the tag's size."""
+    cam = paths.load_yaml_block('robot_camera') or {}
+    cfg = (cam.get('tag_size') or {}).get('hand_cam')
+    if cfg is None:
+        cfg = (paths.load_yaml_block('robot') or {}).get('tag_size')
+    if not cfg:
+        return 1.0, None
+    return float(tag_size_m) / float(cfg), float(cfg)
+
+
+def measure_hand_tag(ctx, marker_id, frames=15, settle_s=1.0, scale=1.0, timeout_s=8.0,
+                     min_frames=None):
+    """Tag `marker_id` in hand_cam, at rest: median position over `frames`
+    distinct detection frames, in the camera frame, mm (x right, y down in
+    the image, range along the optical axis). (result | None, reason)."""
+    bridge = ctx.bridge
+    min_frames = max(3, frames // 2) if min_frames is None else min_frames
+    if not ctx.sleep(settle_s):
+        return None, 'cancelled'
+    seen, last_sig, others = [], None, set()
+    t0 = time.time()
+    while len(seen) < frames and time.time() - t0 < timeout_s:
+        dets = bridge.latest_detections('hand_cam', max_age_s=0.5)
+        sig = tuple((d['id'], d['pose_x'], d['pose_y']) for d in dets)
+        if dets and sig != last_sig:
+            last_sig = sig
+            hit = [d for d in dets if int(d['id']) == int(marker_id)]
+            others.update(int(d['id']) for d in dets if int(d['id']) != int(marker_id))
+            if hit:
+                d = hit[0]
+                seen.append((1000.0 * scale * d['pose_x'], 1000.0 * scale * d['pose_y'],
+                             1000.0 * scale * d['pose_z'], float(d.get('yaw') or 0.0)))
+        if not ctx.sleep(0.03):
+            return None, 'cancelled'
+    if len(seen) < min_frames:
+        return None, (f'hand_cam showed tag {marker_id} in only {len(seen)} frame(s) in '
+                      f'{timeout_s:.0f} s (need {min_frames})'
+                      + (f'; other tags in view: {sorted(others)}' if others else ''))
+    xs, ys = [s[0] for s in seen], [s[1] for s in seen]
+    return {'x_mm': _median(xs), 'y_mm': _median(ys), 'range_mm': _median([s[2] for s in seen]),
+            'yaw_deg': _median([s[3] for s in seen]), 'n': len(seen),
+            'sd_x_mm': _sd(xs), 'sd_y_mm': _sd(ys)}, 'ok'
+
+
+def _save_frame(bridge, cam, path):
+    """One raw frame of `cam` (the driver's image) to `path` — evidence of
+    the shot, and what the report measures again. Returns the path or None;
+    never raises — the measurement does not depend on it."""
+    try:
+        grab = getattr(bridge, 'grab_image', None)
+        if grab is not None:
+            img = grab(cam, 2.0)
+        else:
+            import rospy
+            from cv_bridge import CvBridge
+            from sensor_msgs.msg import Image
+            msg = rospy.wait_for_message(f'/{cam}/color/image_raw', Image, timeout=2.0)
+            img = CvBridge().imgmsg_to_cv2(msg, desired_encoding='bgr8')
+        if img is None:
+            return None
+        import cv2
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        return path if cv2.imwrite(path, img) else None
+    except Exception:
+        return None
+
+
+def _save_hand_frame(bridge, path):
+    return _save_frame(bridge, 'hand_cam', path)
+
+
+def _save_front_cam_model(bridge, img_dir):
+    """camera.yaml beside the item 2 photos: front_cam's CameraInfo and the
+    ground-plane calibration in use, so the photos can be measured again
+    with no stack running. None, or why it could not be written."""
+    try:
+        info = getattr(bridge, 'camera_info', None)
+        if info is not None:
+            K, D, size = info('front_cam', 3.0)
+        else:
+            import rospy
+            from sensor_msgs.msg import CameraInfo
+            msg = rospy.wait_for_message('/front_cam/color/camera_info', CameraInfo, timeout=3.0)
+            K, D, size = list(msg.K), list(msg.D), (msg.width, msg.height)
+        from robot_ui import ktl_report
+        model = ktl_report.front_cam_model(K, D, size, '/front_cam/color/camera_info')
+        os.makedirs(img_dir, exist_ok=True)
+        with open(os.path.join(img_dir, ktl_report.CAMERA_FILE), 'w') as f:
+            yaml.safe_dump(model, f, sort_keys=False)
+        return None
+    except Exception as e:                 # the test goes on without it
+        return f'{type(e).__name__}: {e}'
+
+
+def _auto_report(ctx, kind, img_dir, limit_mm, **kw):
+    """Make the report page from the run's photos when the run ends
+    (robot_ui.ktl_report; `kind` 'tcp' | 'loc' | 'speed' — for 'speed'
+    `img_dir` is the run's time-series CSV, `limit_mm` the goal in m/s, and
+    the drive log is printed into the script log). Returns the path or None;
+    a failure is logged and never fails the test."""
+    try:
+        import importlib
+        from robot_ui import ktl_report
+        importlib.reload(ktl_report)        # plugins hot-reload this module too
+        quiet = []
+        if kind == 'speed':
+            # img_dir = the run's time series; its drive log goes to the script log
+            r = ktl_report.speed_report(img_dir, goal=limit_mm, log=ctx.log, **kw)
+            ctx.log(f"browser: http://<robot>:8080/ktl/{r['session']}/report.html")
+            return r['out']
+        if kind == 'tcp':
+            r = ktl_report.tcp_report([img_dir], limit_mm=limit_mm, log=quiet.append, **kw)
+        else:
+            r = ktl_report.loc_report([img_dir], limit_mm=limit_mm, log=quiet.append, **kw)
+        ctx.log(f"report: {r['out']}  (browser: http://<robot>:8080/ktl/{r['session']}/report.html)")
+        return r['out']
+    except Exception as e:
+        ctx.log(f'report not made: {type(e).__name__}: {e}')
+        return None
+
+
+def tcp_repeat_stats(samples, points, stops, count, limit_mm=LIMIT_MM):
+    """Item 1 numbers. samples: [(point, stop_tag, x_mm, y_mm)] — the USED
+    ones. Per point: the pooled deviation over both stops (the pass value's
+    ingredient), each stop's own, and the distance between the two stops'
+    mean positions. value = mean of the points' pooled deviations."""
+    rows = []
+    for pt in points:
+        mine = [s for s in samples if s[0] == pt]
+        st = repeat_stats([(s[2], s[3]) for s in mine])
+        if not st:
+            continue
+        row = {'point': pt, 'n': st['n'], 'mean_x_mm': st['mean_x_mm'],
+               'mean_y_mm': st['mean_y_mm'], 'l_bar_mm': st['l_bar_mm'],
+               'l_max_mm': st['l_max_mm']}
+        per = []
+        for key, tag in zip('ab', stops):
+            ss = repeat_stats([(s[2], s[3]) for s in mine if s[1] == tag])
+            row['stop_' + key] = tag
+            row['n_' + key] = ss['n'] if ss else 0
+            row['l_bar_%s_mm' % key] = ss['l_bar_mm'] if ss else None
+            per.append(ss)
+        row['between_stops_mm'] = (math.hypot(per[0]['mean_x_mm'] - per[1]['mean_x_mm'],
+                                              per[0]['mean_y_mm'] - per[1]['mean_y_mm'])
+                                   if per[0] and per[1] else None)
+        rows.append(row)
+    complete = (len(rows) == len(points)
+                and all(r['n_a'] >= count and r['n_b'] >= count for r in rows))
+    value = (sum(r['l_bar_mm'] for r in rows) / len(rows)) if rows else None
+    return {'points': rows, 'complete': complete, 'value_mm': value,
+            'pass': bool(complete and value is not None and value <= limit_mm)}
+
+
+class TcpRepeatSettings:
+    def __init__(self, tag_first=106, tag_second=105, count=5, points=('P1', 'P2'),
+                 markers=None, tag_size_m=0.060, frames=15, settle_s=1.0,
+                 approach_above_m=0.05, vel_travel=30.0, vel_approach=15.0,
+                 max_invalid=3, limit_mm=LIMIT_MM, undock_if_charging=True,
+                 physical=None, save_images=True, dry_run=True, points_path=None, root=None,
+                 image_root=None):
+        self.tag_first, self.tag_second, self.count = int(tag_first), int(tag_second), int(count)
+        self.points = [str(p).upper() for p in points]
+        self.markers = {str(k).upper(): int(v) for k, v in (markers or {'P1': 25, 'P2': 26}).items()}
+        self.tag_size_m, self.frames, self.settle_s = float(tag_size_m), int(frames), float(settle_s)
+        self.approach_above_m = float(approach_above_m)
+        self.vel_travel, self.vel_approach = float(vel_travel), float(vel_approach)
+        self.max_invalid, self.limit_mm = int(max_invalid), float(limit_mm)
+        self.undock_if_charging, self.physical = undock_if_charging, physical
+        self.save_images, self.dry_run = bool(save_images), bool(dry_run)
+        self.points_path, self.root, self.image_root = points_path, root, image_root
+
+    def as_dict(self):
+        return {k: v for k, v in self.__dict__.items()
+                if k not in ('root', 'image_root')}
+
+
+def _offsets_on_command_side(bridge):
+    """Is arm_node applying the joint offsets to physical targets? None when
+    it cannot be read (then the launch default, on, is assumed)."""
+    fn = getattr(bridge, 'arm_offsets_cmd_enabled', None)
+    if fn is not None:
+        return fn()
+    try:
+        import rospy
+        for name in rospy.get_param_names():
+            if name.endswith('/apply_joint_offsets_cmd'):
+                return bool(rospy.get_param(name))
+    except Exception:
+        pass
+    return None
+
+
+def _tcp_plan(s, entries, pose, lift_m, physical):
+    """[(point, target6, above6, ok, why)] at one stop."""
+    from robot_ui.tip_check import check_bounds
+    out = []
+    T_AW = arm_T_world(pose, lift_m)
+    for pt in s.points:
+        tgt = tcp_target(entries[pt], pose, lift_m, physical, T_AW)
+        above = list(tgt)
+        above[2] += s.approach_above_m * 1000.0
+        ok, why = check_bounds(tgt)
+        if ok and s.approach_above_m > 0:
+            ok, why = check_bounds(above)
+        out.append((pt, tgt, above, ok, why))
+    return out
+
+
+def _tcp_visit(ctx, s, entries, tag, physical, scale, img_dir, visit_no):
+    """One stop: GOTO, then every point. Returns (results, fatal):
+    results = [(point, m | None, note, ctxinfo)], fatal = a reason that must
+    end the test (arm trouble, cancel), or None."""
+    from robot_ui.tip_check import _robot_pose
+    bridge = ctx.bridge
+    info = {}
+    ok, msg, t_cmd = _goto(ctx, tag)
+    if not ok:
+        return [(pt, None, f'GOTO {tag} failed: {msg}', info) for pt in s.points], (
+            'cancelled' if (msg == 'cancelled' or ctx.cancelled()) else None)
+    pose, why = _robot_pose(bridge, tag, t_cmd)
+    if pose is None:
+        return [(pt, None, why, info) for pt in s.points], None
+    lift, why = _lift_m(bridge)
+    if lift is None:
+        return [(pt, None, why, info) for pt in s.points], None
+    info.update(robot_x=pose.x, robot_y=pose.y, theta_deg=pose.theta, lift_mm=lift * 1000.0)
+    _p, joints = _arm_pose(bridge)
+    if joints is None or max(abs(a - b) for a, b in zip(joints, home_joints_deg())) > HOME_JOINT_TOL_DEG:
+        return [], f'arm is not at the home pose after GOTO {tag} — nothing sent to the arm'
+    plan = _tcp_plan(s, entries, pose, lift, physical)
+    bad = [(pt, why) for pt, _t, _a, okb, why in plan if not okb]
+    if bad:
+        return [], f'target out of bounds at stop {tag}: {bad[0][0]} — {bad[0][1]}'
+
+    results = []
+    prev_above = None
+    for k, (pt, tgt, above, _ok, _why) in enumerate(plan):
+        if ctx.cancelled():
+            return results, 'cancelled'
+        steps = []
+        if s.approach_above_m > 0:
+            if prev_above is not None:
+                steps.append((prev_above, True, s.vel_approach, 'up'))
+            # the first move leaves the home pose: arm_node routes it through
+            # the home via pose (user rule 2026-12-14); joint-interpolated
+            steps.append((above, False, s.vel_travel, 'above ' + pt))
+            steps.append((tgt, True, s.vel_approach, 'down to ' + pt))
+        else:
+            steps.append((tgt, False, s.vel_travel, 'to ' + pt))
+        for target, linear, vel, what in steps:
+            ok, msg = bridge.arm_move_cart(list(target), vel=vel, timeout=120.0,
+                                           linear=linear, physical=physical)
+            if not ok:
+                return results, (f'arm move ({what}) at stop {tag} failed: {msg} — '
+                                 'the arm is left where it stopped')
+            if ctx.cancelled():
+                return results, 'cancelled'
+        prev_above = above
+        m, note = measure_hand_tag(ctx, s.markers[pt], s.frames, s.settle_s, scale)
+        if note == 'cancelled':
+            return results, 'cancelled'
+        tcp, jts = _arm_pose(bridge)
+        pinfo = dict(info, target=list(tgt), tcp=None if tcp is None else list(tcp),
+                     joints=None if jts is None else list(jts), image=None)
+        if s.save_images and img_dir:
+            pinfo['image'] = _save_hand_frame(
+                bridge, os.path.join(img_dir, f'v{visit_no:02d}_tag{tag}_{pt}.png'))
+        results.append((pt, m, note, pinfo))
+    if s.approach_above_m > 0 and prev_above is not None:
+        ok, msg = bridge.arm_move_cart(list(prev_above), vel=s.vel_approach, timeout=120.0,
+                                       linear=True, physical=physical)
+        if not ok:
+            return results, f'arm move (up) at stop {tag} failed: {msg} — the arm is left there'
+    ok, msg = bridge.arm_home(timeout=120.0)
+    if not ok:
+        return results, f'arm home at stop {tag} failed: {msg} — the base is not driven'
+    return results, None
+
+
+def _arm_at_home(bridge):
+    _p, joints = _arm_pose(bridge)
+    return joints is not None and max(
+        abs(a - b) for a, b in zip(joints, home_joints_deg())) <= HOME_JOINT_TOL_DEG
+
+
+def _tcp_home_first(ctx, s, entries):
+    """Bring the arm to the home pose before the test drives (user,
+    2026-12-14: the script does it instead of refusing — the arm is normally
+    still standing where P2 was taught). The way a visit leaves a point:
+    straight up to the travel height first when the flange is below it, then
+    /arm/move_home (arm_node routes that through the via pose). None when the
+    arm is at home, else the reason nothing further may run."""
+    bridge = ctx.bridge
+    if _arm_at_home(bridge):
+        return None
+    pose, _j = _arm_pose(bridge)
+    if pose is None:
+        return 'no valid /arm/state — is arm_node up?'
+    if ctx.cancelled():
+        return 'cancelled'
+    travel_z = max(float(entries[p]['tcp_reading_arm'][2]) for p in s.points) \
+        + s.approach_above_m * 1000.0
+    if float(pose[2]) < travel_z - 1.0:
+        up = [float(v) for v in pose]
+        up[2] = travel_z
+        ctx.log(f'arm is not at home: raising the flange {travel_z - float(pose[2]):.0f} mm '
+                f'to z {travel_z:.0f} mm (MoveL), then Arm home pose')
+        ok, msg = bridge.arm_move_cart(up, vel=s.vel_approach, linear=True, physical=False)
+        if not ok:
+            return (f'the arm is not at the home pose and the lift before homing failed ({msg}) '
+                    '— bring it home by hand (Arm home pose)')
+    else:
+        ctx.log('arm is not at home: Arm home pose')
+    if ctx.cancelled():
+        return 'cancelled'
+    ok, msg = bridge.arm_home()
+    if not ok:
+        return f'Arm home pose failed ({msg}) — the arm was left where it is'
+    if not _arm_at_home(bridge):
+        time.sleep(0.5)                 # one more /arm/state period
+        if not _arm_at_home(bridge):
+            return 'the arm did not reach the home pose'
+    return None
+
+
+def run_tcp_repeatability(ctx, s):
+    """Item 1 (2026-12-14). Returns the summary dict (None: refused / dry run)."""
+    from robot_ui.tip_check import design_stop_pose
+    bridge = ctx.bridge
+    stops = (s.tag_first, s.tag_second)
+    ctx.log(f'KTL item 1 — TCP repeatability after transfer: stops {stops[0]} <-> {stops[1]}, '
+            f'points {s.points} (hand_cam on tags {[s.markers.get(p) for p in s.points]}, '
+            f'{s.tag_size_m * 1000:g} mm), {s.count} visits per stop; pass = mean of the '
+            f"points' deviations <= {s.limit_mm:g} mm")
+    if stops[0] == stops[1] or s.count < 1 or not s.points:
+        ctx.log('REFUSED: two different stop tags, count >= 1 and at least one point are needed')
+        return None
+    entries = load_tcp_points(s.points_path)
+    missing = [p for p in s.points if p not in entries]
+    if missing:
+        ctx.log(f'REFUSED: point(s) {missing} are not taught yet '
+                f'({s.points_path or TCP_POINTS_PATH}). Jog the arm to the pose at stop '
+                f'{stops[0]} or {stops[1]} and run tools/ktl_teach_point.py <name>.')
+        return None
+    if [p for p in s.points if p not in s.markers]:
+        ctx.log('REFUSED: MARKERS needs a tag id for every point')
+        return None
+    scale, cfg_size = hand_cam_scale(s.tag_size_m)
+    ctx.log(f'hand_cam detector is configured for {cfg_size} m tags; readings are scaled '
+            f'x{scale:.4f} for the {s.tag_size_m * 1000:g} mm tags')
+    physical = s.physical
+    if physical is None:
+        on = _offsets_on_command_side(bridge)
+        physical = True if on is None else bool(on)
+    for pt in s.points:
+        e = entries[pt]
+        if physical and not e.get('joint_offsets_applied'):
+            ctx.log(f'REFUSED: {pt} was taught without the joint offsets but the arm is '
+                    'commanded with them — teach it again')
+            return None
+        ctx.log(f"  {pt}: taught {e.get('taught')} at stop {e.get('stop_tag')}, lift "
+                f"{e.get('lift_mm')} mm, marker {s.markers[pt]}")
+    ctx.log('targets are sent as ' + ('PHYSICAL poses (joint offsets applied by arm_node, xy)'
+                                      if physical else 'controller readings (no joint offsets)'))
+
+    # Reach / clearance at the DESIGN stop poses, before anything moves.
+    lift_now, why = _lift_m(bridge)
+    lift_plan = lift_now if lift_now is not None else float(entries[s.points[0]]['lift_mm']) / 1000.0
+    refuse = None
+    for tag in stops:
+        for pt, tgt, _above, okb, whyb in _tcp_plan(s, entries, design_stop_pose(tag), lift_plan, physical):
+            ctx.log(f"  stop {tag} {pt}: flange ({tgt[0]:.0f}, {tgt[1]:.0f}, {tgt[2]:.0f}) mm, "
+                    f"rpy ({tgt[3]:.1f}, {tgt[4]:.1f}, {tgt[5]:.1f}) — {'OK' if okb else 'OUT OF BOUNDS'}: {whyb}")
+            if not okb and refuse is None:
+                refuse = f'{pt} is out of bounds from stop {tag}: {whyb}'
+    if s.dry_run:
+        for pt in s.points:
+            m, whym = measure_hand_tag(ctx, s.markers[pt], max(3, s.frames // 3), 0.1, scale, 2.0)
+            ctx.log(f'  hand_cam now, tag {s.markers[pt]}: ' + (
+                f"({m['x_mm']:+.1f}, {m['y_mm']:+.1f}) mm at {m['range_mm']:.0f} mm" if m
+                else f'not seen ({whym})'))
+        ctx.log('DRY RUN — nothing moves.' + (f' Would be REFUSED: {refuse}' if refuse else
+                                              ' Set DRY_RUN = False to run.'))
+        return None
+    if refuse:
+        ctx.log(f'REFUSED: {refuse}')
+        return None
+    if lift_now is None:
+        ctx.log(f'REFUSED: {why}')
+        return None
+    for pt in s.points:
+        if abs(lift_now * 1000.0 - float(entries[pt]['lift_mm'])) > TCP_LIFT_TOL_MM:
+            ctx.log(f"REFUSED: the lift is at {lift_now * 1000:.1f} mm, {pt} was taught at "
+                    f"{entries[pt]['lift_mm']} mm")
+            return None
+    why = _tcp_home_first(ctx, s, entries)
+    if why:
+        ctx.log(f'REFUSED: {why}')
+        return None
+    why = _preflight_drive(ctx, list(stops), s.undock_if_charging)
+    if why:
+        ctx.log(f'REFUSED: {why}')
+        return None
+
+    rec = Record('tcp_repeatability', TCP_COLS,
+                 dict(s.as_dict(), physical=physical, hand_cam_scale=scale), s.root)
+    rec.session['points'] = {p: entries[p] for p in s.points}
+    rec._dump('session.yaml', rec.session)
+    img_dir = os.path.join(s.image_root or TCP_IMAGE_ROOT, os.path.basename(rec.dir))
+    ctx.log(f'record: {rec.dir}' + (f'  images: {img_dir}' if s.save_images else ''))
+    counts = {(p, t): 0 for p in s.points for t in stops}
+    samples = []
+    stopped = None
+    visit = 0
+    invalid_run = 0
+    try:
+        ctx.log(f'positioning: GOTO {stops[1]} (not counted)')
+        ok, msg, _t = _goto(ctx, stops[1])
+        if not ok:
+            stopped = f'positioning GOTO {stops[1]} failed: {msg}'
+        here, k = stops[1], 0
+        while stopped is None and min(counts.values()) < s.count:
+            if ctx.cancelled():
+                stopped = 'cancelled'
+                break
+            tag = stops[k % 2]
+            k += 1
+            if all(counts[(p, tag)] >= s.count for p in s.points):
+                # this stop is complete; drive there only so the next visit of
+                # the other stop again arrives from here
+                ok, msg, _t = _goto(ctx, tag)
+                if not ok:
+                    stopped = f'GOTO {tag} failed: {msg}'
+                here = tag
+                continue
+            visit += 1
+            results, fatal = _tcp_visit(ctx, s, entries, tag, physical, scale,
+                                        img_dir if s.save_images else None, visit)
+            all_ok = bool(results) and all(m is not None for _p2, m, _n, _i in results)
+            for pt, m, note, inf in results:
+                used = bool(m is not None and counts[(pt, tag)] < s.count)
+                tg, tc, jt = inf.get('target'), inf.get('tcp'), inf.get('joints')
+                row = dict(visit=visit, time=time.strftime('%H:%M:%S'), from_tag=here,
+                           stop_tag=tag, point=pt, marker_id=s.markers[pt],
+                           valid=int(m is not None), used=int(used),
+                           note='' if m is not None else note,
+                           robot_x=_r(inf.get('robot_x'), 4), robot_y=_r(inf.get('robot_y'), 4),
+                           theta_deg=_r(inf.get('theta_deg'), 3), lift_mm=_r(inf.get('lift_mm'), 1),
+                           image=os.path.basename(inf['image']) if inf.get('image') else None,
+                           battery_pct=_battery_pct(bridge))
+                if m is not None:
+                    row.update(x_mm=_r(m['x_mm'], 3), y_mm=_r(m['y_mm'], 3),
+                               range_mm=_r(m['range_mm'], 1), yaw_deg=_r(m['yaw_deg'], 2),
+                               frames=m['n'], sd_x_mm=_r(m['sd_x_mm'], 3), sd_y_mm=_r(m['sd_y_mm'], 3))
+                for names, vals in ((('target_x', 'target_y', 'target_z', 'target_rx', 'target_ry', 'target_rz'), tg),
+                                    (('tcp_x', 'tcp_y', 'tcp_z', 'tcp_rx', 'tcp_ry', 'tcp_rz'), tc),
+                                    (('j1', 'j2', 'j3', 'j4', 'j5', 'j6'), jt)):
+                    if vals is not None:
+                        row.update({n: _r(v, 3) for n, v in zip(names, vals)})
+                rec.row(**row)
+                if used:
+                    counts[(pt, tag)] += 1
+                    samples.append((pt, tag, m['x_mm'], m['y_mm']))
+                ctx.log(f"  visit {visit} stop {tag} {pt}: " + (
+                    f"tag {s.markers[pt]} at ({m['x_mm']:+.2f}, {m['y_mm']:+.2f}) mm, range "
+                    f"{m['range_mm']:.0f} mm  [{counts[(pt, tag)]}/{s.count}]"
+                    + ('' if used else ' (extra, not used)') if m is not None
+                    else f'INVALID — {note}'))
+            here = tag if results or fatal is None else here
+            if fatal:
+                stopped = fatal
+                break
+            invalid_run = 0 if all_ok else invalid_run + 1
+            if invalid_run >= s.max_invalid:
+                why_ = next((n for _p2, m, n, _i in results if m is None), 'no result')
+                stopped = f'{invalid_run} invalid visits in a row: {why_}'
+    finally:
+        st = tcp_repeat_stats(samples, s.points, stops, s.count, s.limit_mm)
+        rows = []
+        for r in st['points']:
+            r = {k2: (_r(v, 3) if isinstance(v, float) else v) for k2, v in r.items()}
+            r['marker_id'] = s.markers[r['point']]
+            rows.append(r)
+        summary = {'complete': st['complete'], 'pass': st['pass'], 'stopped': stopped,
+                   'value_mm': _r(st['value_mm'], 3), 'limit_mm': s.limit_mm, 'visits': visit,
+                   'points': rows}
+        rec.summary(rows, TCP_SUMMARY_COLS, {'result': summary})
+        rec.close()
+    for r in rows:
+        ctx.log(f"{r['point']}: n {r['n']}, deviation {r['l_bar_mm']:.2f} mm (max "
+                f"{r['l_max_mm']:.2f}); stop {r['stop_a']} alone {r['l_bar_a_mm']} mm, stop "
+                f"{r['stop_b']} alone {r['l_bar_b_mm']} mm, between the two stops' means "
+                f"{r['between_stops_mm']} mm")
+    if stopped:
+        ctx.log(f'STOPPED: {stopped}')
+    if summary['complete']:
+        ctx.log(f"item 1: {'PASS' if summary['pass'] else 'FAIL'} — mean of the points' "
+                f"deviations {summary['value_mm']:.2f} mm (limit {s.limit_mm:g} mm)")
+    else:
+        ctx.log('item 1: INCOMPLETE'
+                + (f" (so far {summary['value_mm']:.2f} mm)" if summary['value_mm'] is not None else ''))
+    if s.save_images and getattr(s, 'report', True) and samples:
+        summary['report'] = _auto_report(ctx, 'tcp', img_dir, s.limit_mm, tag_size_m=s.tag_size_m,
+                                         markers={p: int(s.markers[p]) for p in s.points})
+    return summary

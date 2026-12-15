@@ -53,6 +53,10 @@ import tornado.websocket
 from robot_ui import paths
 from robot_ui.ros_bridge import ARM_AXES
 
+from apriltag_nav import paths as _ws_paths
+
+KTL_REPORT_DIR = os.path.join(_ws_paths.RESULTS_DIR, 'ktl_test')
+
 WEB_DIR = os.path.join(paths.PKG_DIR, 'web')
 
 
@@ -295,6 +299,12 @@ class WebServer:
                                 'executor': self.executor}),
             (r'/api/health', HealthHandler, {'sink': self.sink,
                                              'controller': self.controller}),
+            # KTL test reports (robot_ui.ktl_report): results/ktl_test/ with its
+            # index.html, read-only, so a report can be opened from any LAN
+            # browser the moment a test ends — http://<robot>:8080/ktl/
+            (r'/ktl', tornado.web.RedirectHandler, {'url': '/ktl/', 'permanent': False}),
+            (r'/ktl/(.*)', NoCacheStatic, {'path': KTL_REPORT_DIR,
+                                           'default_filename': 'index.html'}),
             (r'/(.*)', NoCacheStatic, {'path': self.web_dir}),
         ], websocket_ping_interval=10, websocket_max_message_size=64 << 20)
 

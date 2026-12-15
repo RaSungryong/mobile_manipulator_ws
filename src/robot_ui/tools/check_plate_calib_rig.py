@@ -450,6 +450,35 @@ def main():
               'bounds, clearance, arm home')
         bridge.stop()
 
+        # ------------------------------------------------ 7b. the probe's extra crossings (model check, O-22)
+        print('7b. arm model check: the calibration procedure with extra crossings')
+        EX = [('x_ew2', 'ew', 0, -860), ('x_ns_mid', 'ns', -600, -800), ('x_ns300', 'ns', -300, -600),
+              ('x_ew_near', 'ew', -1200, -750)]
+        bridge, ctx, logs, cancel = make(tags_map, model)
+        rg.run_groove_probe(ctx, options(root, tags=[104], session='p7dry', dry_run=True, probe_extra=EX), view_fn)
+        check(bridge.n_cart == 0 and any('model check steps' in l and 'x_ew2' in l and 'x_ns_hi' in l for l in logs)
+              and any('all within bounds' in l for l in logs), 'dry run: lists the steps, all within bounds, nothing moves',
+              str([l for l in logs if 'bounds' in l or 'steps' in l]))
+        bridge.stop()
+        bridge, ctx, logs, cancel = make(tags_map, model)
+        rg.run_groove_probe(ctx, options(root, tags=[104], session='p7bad', probe_extra=[('x_far', 'ns', 0, -800)]), view_fn)
+        check(bridge.n_cart == 0 and any('REFUSED: extra crossing' in l for l in logs) and not os.path.isdir(os.path.join(root, 'p7bad')),
+              'an extra crossing out of reach is refused before the GOTO')
+        bridge.stop()
+        bridge, ctx, logs, cancel = make(tags_map, model)
+        rg.run_groove_probe(ctx, options(root, tags=[104], session='p7x', probe_extra=EX), view_fn)
+        d = st.TagStore(os.path.join(root, 'p7x'), 104).read() or {}
+        check(d.get('status') == 'done', 'model check with four extras done', '(%s %s)' % (d.get('status'), d.get('reason', '')))
+        if d.get('status') == 'done':
+            feats = (d.get('model_check') or {}).get('features') or {}
+            check(sorted(feats) == sorted(e[0] for e in EX) and all(abs(f['diff_mm']) < 0.6 for f in feats.values()),
+                  'every extra groove reads where the plate has it', str({k: f.get('diff_mm') for k, f in feats.items()}))
+            check(any('model check [planner URDF]' in l for l in logs) and any('modelcheck p7x' in l for l in logs),
+                  'the model check and the follow-up command are in the operator log')
+        check(not bridge.violations and bridge.min_clearance > 10.0 and np.max(np.abs(bridge.q - bridge.home)) < 1e-6,
+              'bounds, clearance, arm home', 'violations %s, clearance %.1f' % (bridge.violations[:2], bridge.min_clearance))
+        bridge.stop()
+
         # ------------------------------------------------ 8. the adapter's reading rules
         print('8. reading rules')
         bridge, ctx, logs, cancel = make(tags_map, model, noise_mm=0.0)

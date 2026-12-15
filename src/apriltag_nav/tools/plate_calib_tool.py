@@ -7,6 +7,7 @@
     plate_calib_tool.py show SESSION                 status, pose and quality of every tag of a session
     plate_calib_tool.py solve SESSION [TAG ...]      solve again from the raw files
     plate_calib_tool.py armmodel SESSION [TAG ...]   URDF vs joint zero offsets on the same raw files (writes nothing)
+    plate_calib_tool.py modelcheck SESSION [TAG ...] a probe with EXTRA crossings: where the extra grooves read, URDF vs offsets
     plate_calib_tool.py diff SESSION TAG             what applying the tag would change
     plate_calib_tool.py apply SESSION TAG [--yes]    put the tag's result into the applied file (only that tag)
     plate_calib_tool.py export PLATE                 write the planner table from the applied file
@@ -186,6 +187,38 @@ def cmd_armmodel(a):
                 t0, t1, dist, abs(f1 - f0), float(np.hypot(m1['x'] - m0['x'], m1['y'] - m0['y'])) * 1000.0))
 
 
+def cmd_modelcheck(a):
+    """A groove probe that carried EXTRA crossings (plugin EXTRA = [...]): where
+    each extra groove reads in the plate frame, through the pose solved from
+    the probe's own standard crossings - with the planner URDF and with joint
+    zero offsets.  A right arm model reads every extra groove where the plate
+    has it.  In memory; the session files are not touched.  O-22."""
+    from apriltag_nav.plate_calib import probe as pb
+    d = session_dir(a.session)
+    todo = sorted(a.tags or st.list_session_tags(d))
+    base = sensor.SensorModel.from_config()
+    models = [('URDF', None)] + [('dq %s' % t, _parse_dq(t)) for t in (a.dq or ['config'])]
+    tags_map = map_tags()
+    for t in todo:
+        store = st.TagStore(d, t)
+        extra = ((store.read() or {}).get('probe_settings') or {}).get('extra') or []
+        if not extra:
+            print('tag %d: this probe carried no extra crossings' % t)
+            continue
+        plan = pl.plan_for_tag(t, tags_map)
+        plan.crossings += [pl.Crossing(e['step'], e['kind'], e['feature_mm'], e['a'], e['b']) for e in extra]
+        rows = store.load_rows()
+        print('tag %d' % t)
+        for label, dq in models:
+            model = sensor.SensorModel(beam_angle_deg=base.beam_angle_deg, tip_mm=base.tip_mm, dq_deg=dq)
+            try:
+                mc = pb.model_check(rows, plan, model)
+            except sv.SolveError as e:
+                mc = dict(error=str(e))
+            for line in pb.model_check_lines(mc, ' [%s%s]' % (label, '' if dq is None else ' ' + str(np.round(dq, 3).tolist()))):
+                print('   ' + line)
+
+
 def _result(a):
     data = st.TagStore(session_dir(a.session), a.tag).read() or {}
     if data.get('status') != pr.STATUS_DONE or not data.get('result'):
@@ -233,6 +266,9 @@ def main():
     s = sub.add_parser('armmodel'); s.add_argument('session'); s.add_argument('tags', nargs='*', type=int)
     s.add_argument('--dq', action='append', help='"config" (default) or six comma-separated degrees; repeatable')
     s.set_defaults(fn=cmd_armmodel)
+    s = sub.add_parser('modelcheck'); s.add_argument('session'); s.add_argument('tags', nargs='*', type=int)
+    s.add_argument('--dq', action='append', help='"config" (default) or six comma-separated degrees; repeatable')
+    s.set_defaults(fn=cmd_modelcheck)
     s = sub.add_parser('diff'); s.add_argument('session'); s.add_argument('tag', type=int); s.set_defaults(fn=cmd_diff)
     s = sub.add_parser('apply'); s.add_argument('session'); s.add_argument('tag', type=int)
     s.add_argument('--yes', action='store_true'); s.set_defaults(fn=cmd_apply)

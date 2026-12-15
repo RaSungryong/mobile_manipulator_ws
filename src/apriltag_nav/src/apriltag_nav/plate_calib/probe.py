@@ -21,6 +21,19 @@ the CAD's 30.0 mm and the centre found forward with the one found backward.
 Pure logic against a Rig, like procedure.py; runs against sim.SimRig offline.
 A Rig may expose `last_read_note` (text about the individual samples behind
 the last reading); it is stored in the row's note.
+
+MODEL CHECK (2026-12-14, O-22) - `run_model_check`.  A stop's own plan
+measures exactly what its pose needs - two N-S crossings (x, yaw), one E-W
+groove (y) - so the pose always fits and nothing says whether the ARM MODEL is
+right.  Give the plan extra crossings (plan.extra_crossing: a second E-W
+groove, the N-S groove straight ahead, the next N-S groove) and run the
+ordinary calibration procedure over it: the pose comes from the standard
+crossings as always, and `model_check` reports where each extra feature READS
+in the plate frame against where the plate has it (CAD; the E-W groove pitch
+1200 mm is the user's tape reading).  A right model reads every extra within
+its edge uncertainty; joint zero errors of a few tenths of a degree read the
+second E-W groove ~15 mm off.  The record is a probe session, not a
+calibration session.
 """
 import numpy as np
 
@@ -35,6 +48,13 @@ PROBE_PHASE = 'probe'
 
 def pass_names(step):
     return step + '_fwd', step + '_bwd'
+
+
+STANDARD = ('x_ns_lo', 'x_ns_hi', 'x_ew', 'x_edge')
+
+
+def extras_of(plan):
+    return [c.step for c in plan.crossings if c.step not in STANDARD]
 
 
 def default_crossings(plan):
@@ -65,11 +85,14 @@ class ProbeRun(pr.TagRun):
             self.rows.append(row)
         self._move([self.pos[0], self.pos[1], self.pos[2] + self.cfg.hop])
 
-    def run_probe(self, crossings=None, step=0.5, half=30.0, surface_points=None):
+    def run_probe(self, crossings=None, step=0.5, half=30.0, surface_points=None, backward=True):
         """crossings: step ids of the plan (default_crossings); step: mm between
         readings; half: a groove pass covers the groove centre +- this (an
         edge pass always covers the plan's whole pass); surface_points: how
-        many of the plan's surface points to take first (None = all)."""
+        many of the plan's surface points to take first (None = all);
+        backward: False = the forward pass only (half the time; the two
+        directions agreed to 0.01 mm on tags 103 - 105)."""
+        ways = (0, 1) if backward else (0,)
         plan = self.plan
         names = list(crossings or default_crossings(plan))
         n_surf = len(plan.surface) if surface_points is None else max(1, min(int(surface_points), len(plan.surface)))
@@ -79,8 +102,9 @@ class ProbeRun(pr.TagRun):
             self._start(resume=False)
             self.store.update(kind='groove waveform probe (V-05), not a calibration',
                               steps=[plan.surface_step(i) for i in range(n_surf)]
-                              + [p for nm in names for p in pass_names(nm)],
-                              probe_settings=dict(crossings=names, step_mm=float(step), half_mm=float(half)))
+                              + [pass_names(nm)[w] for nm in names for w in ways],
+                              probe_settings=dict(crossings=names, step_mm=float(step), half_mm=float(half),
+                                                  backward=bool(backward)))
             for i in range(n_surf):
                 s = plan.surface_step(i)
                 self.store.mark_start(self.attempt, s)
@@ -99,7 +123,8 @@ class ProbeRun(pr.TagRun):
                 else:
                     lo, hi = max(0.0, L / 2.0 - half), min(L, L / 2.0 + half)
                 taus = np.arange(lo, hi + 1e-6, float(step))
-                for name, seq in zip(pass_names(nm), (taus, taus[::-1])):
+                for w in ways:
+                    name, seq = pass_names(nm)[w], (taus, taus[::-1])[w]
                     self.store.mark_start(self.attempt, name)
                     self._dense_pass(cr, name, seq)
                     self.store.mark_done(self.attempt, name)
@@ -120,9 +145,10 @@ class ProbeRun(pr.TagRun):
 
 
 def run_probe(rig, session_dir, plan, model, cfg=None, crossings=None, step=0.5, half=30.0,
-              surface_points=None, lift_mm=0.0):
+              surface_points=None, lift_mm=0.0, backward=True):
     store = st.TagStore(session_dir, plan.stop.tag)
-    return ProbeRun(rig, store, plan, model, cfg, None, lift_mm).run_probe(crossings, step, half, surface_points)
+    return ProbeRun(rig, store, plan, model, cfg, None, lift_mm).run_probe(crossings, step, half, surface_points,
+                                                                           backward)
 
 
 # ------------------------------------------------------------------ analysis
@@ -198,6 +224,79 @@ def analyse_probe(rows, plan, model, crossings, land_tol=sv.LAND_TOL):
         report.setdefault('_found', {}).update(found)
     report['beam_check'] = sv.beam_check(rows, model, {k: v for k, v in report.pop('_found', {}).items() if v is not None})
     return report
+
+
+def run_model_check(rig, session_dir, plan, model, cfg=None, lift_mm=0.0):
+    """The calibration procedure over a plan that carries extra crossings
+    (module text), in its own session.  Returns the tag's yaml content with
+    `model_check` added; a failed extra crossing fails the run but whatever
+    was measured before it is still reported."""
+    store = st.TagStore(session_dir, plan.stop.tag)
+    cfg = cfg or pr.Config()
+    out = pr.TagRun(rig, store, plan, model, cfg, None, lift_mm).run(resume=False)
+    upd = dict(kind='arm model check (O-22): the calibration procedure with extra crossings; not a calibration session',
+               probe_settings=dict(mode='model_check', extra=[
+                   dict(step=c.step, kind=c.kind, feature_mm=c.feature, a=list(c.a), b=list(c.b))
+                   for c in plan.crossings if c.step in extras_of(plan)]))
+    if out.get('status') in (pr.STATUS_DONE, pr.STATUS_FAILED):
+        try:
+            upd['model_check'] = model_check(store.load_rows(out.get('attempt')), plan, model, cfg.land_tol)
+        except sv.SolveError as e:
+            upd['model_check'] = dict(error=str(e))
+    return store.update(**upd)
+
+
+def model_check(rows, plan, model, land_tol=sv.LAND_TOL):
+    """Where the plan's EXTRA crossings read in the plate frame, through the
+    pose solved from the same run's standard crossings (module text).
+    rows: a calibration-procedure record (phases coarse / fine).  For a N-S groove the far wall's line (CAD: the
+    groove's x toward the plate centre by the half width), else / for an E-W
+    groove the middle of its two edges.  `model` may carry joint offsets
+    (SensorModel(dq_deg=)): the same rows, another arm model."""
+    res = sv.solve_tag(rows, plan, model, None, land_tol)
+    T = np.array(res['T_plate_arm'])
+    s = plan.stop.side
+    out = dict(pose=res['pose'], plane_rms_mm=res['plane']['rms_mm'], y_source=res['y_source'], features={})
+    by_step = {}
+    for r in rows:
+        by_step.setdefault(r['step'], []).append(r)
+    for nm in extras_of(plan):
+        cr = plan.crossing(nm)
+        prow = [r for r in by_step.get(nm, []) if r['phase'] in ('coarse', 'fine')]
+        if not prow:
+            continue
+        try:
+            a = sv.analyse_crossing(prow, model, cr.n_edges, land_tol)
+        except sv.SolveError as e:
+            out['features'][nm] = dict(kind=cr.kind, error=str(e))
+            continue
+        axis = 0 if cr.kind == 'ns' else 1
+        if cr.kind == 'ns' and a['wall'] is not None:
+            p, cad, what = a['wall'], cr.feature - s * g.GROOVE_HALF_W, 'far wall'
+        else:
+            p, cad, what = a['centre'], cr.feature, 'middle of the two edges'
+        reads = T[:3, :3] @ np.asarray(p, dtype=float) + T[:3, 3]
+        out['features'][nm] = dict(kind=cr.kind, what=what, axis='xy'[axis], at_mm=_r(cr.a[1 - axis], 1),
+                                   cad_mm=_r(cad, 3), reads_mm=_r(reads[axis], 3), diff_mm=_r(reads[axis] - cad, 3),
+                                   height_mm=_r(reads[2], 3), width_mm=_r(a['width']))
+    return out
+
+
+def model_check_lines(mc, label=''):
+    if not mc:
+        return []
+    if mc.get('error'):
+        return ['model check%s: NOT possible - %s' % (label, mc['error'])]
+    p = mc['pose']
+    out = ['model check%s: pose from this probe x %+.2f y %+.2f z %.2f mm yaw %+.3f deg, plane rms %.2f mm'
+           % (label, p['x_mm'], p['y_mm'], p['z_mm'], p['yaw_deg'], mc['plane_rms_mm'])]
+    for nm, f in mc['features'].items():
+        if f.get('error'):
+            out.append('  %-10s NO EDGES: %s' % (nm, f['error']))
+            continue
+        out.append('  %-10s %s groove, %s: reads %s = %+9.2f mm, the plate has %+9.2f  ->  %+6.2f mm'
+                   % (nm, f['kind'], f['what'], f['axis'], f['reads_mm'], f['cad_mm'], f['diff_mm']))
+    return out
 
 
 def summary_lines(report):

@@ -173,6 +173,23 @@ class ArmController:
         )
         # Pre-compute degrees once to avoid repeated conversion in move_to_home
         self._home_joints_deg = [np.degrees(j) for j in self.home_joint_positions]
+        # VIA pose (user rule, 2026-12-14): the folded home is never left
+        # toward a target, and never returned to, by a direct move — every
+        # such move passes through the right-angle pose that was the home
+        # until 2026-12-10 (`arm_home.via_joints_rad`). See _leave_home_via /
+        # move_to_home. `via_enabled: false` or no via_joints_rad = direct.
+        _via = _home_cfg.get('via_joints_rad')
+        self._home_via_deg = ([float(np.degrees(j)) for j in _via]
+                              if (_via and len(_via) == 6
+                                  and _home_cfg.get('via_enabled', True)) else None)
+        self._home_via_zone_deg = float(_home_cfg.get('via_zone_deg', 10.0))
+        if self._home_via_deg is not None:
+            rospy.loginfo("[Arm REAL] home via pose %s deg: every move out of / back into the "
+                          "folded home passes through it (zone %.0f deg)"
+                          % ([round(v, 1) for v in self._home_via_deg], self._home_via_zone_deg))
+        else:
+            rospy.logwarn("[Arm REAL] no home via pose (arm_home.via_joints_rad / via_enabled) — "
+                          "moves leave and enter the home pose DIRECTLY")
 
         # ---------- Scan pipeline (camera + inference + /scan topics) ----------
         # The controller does NOT open the camera and does NOT drive the VISION
@@ -591,22 +608,143 @@ class ArmController:
     # --------------------------------------------------
     # HOME
     # --------------------------------------------------
+    # Joint distance (largest single joint, deg) under which a pose counts
+    # as "at" a reference pose.
+    AT_POSE_TOL_DEG = 0.5
+
+    def _joint_dist_deg(self, ref_deg, current=None):
+        """Largest single-joint distance [deg] of the arm from ``ref_deg``,
+        or None when the joints cannot be read."""
+        cur = self.get_joints_deg() if current is None else current
+        if cur is None or ref_deg is None or len(cur) < 6:
+            return None
+        return float(max(abs(float(c) - float(r)) for c, r in zip(cur[:6], ref_deg[:6])))
+
+    def _movej_plain(self, joints_deg, what):
+        """One MoveJ at the home speed, with the error-14 retry move_to_home
+        always had. Returns the SDK code (0 = ok)."""
+        self.robot.SetSpeed(30)
+        ret = self.robot.MoveJ(joints_deg, tool=TOOL_ID, user=0)
+        if ret == 14:
+            rospy.logwarn("[Arm REAL] Joint cmd point error (14), resetting and retrying...")
+            self.robot.ResetAllError()
+            time.sleep(0.5)
+            ret = self.robot.MoveJ(joints_deg, tool=TOOL_ID, user=0)
+        if ret != 0:
+            rospy.logerr(f"[Arm REAL] MoveJ({what}) failed: {ret}")
+        return ret
+
+    def _leave_home_via(self, what):
+        """WORKSPACE RULE (user, 2026-12-14): the arm never goes from the
+        folded home pose straight to a target. When it stands in the folded
+        home (within ``via_zone_deg`` of it, largest joint) this drives it to
+        the via pose — the right-angle pose that was the home until
+        2026-12-10 — first; the caller's own move then starts from there.
+
+        Called by every ABSOLUTE-target entry point (move_cart, move_joint,
+        the first motion of a scan). NOT by the relative ones (jog,
+        jog_joint, the standoff loop): a 1 deg jog from the home pose must
+        stay a 1 deg jog. Returns (ok, message); ok with nothing done when
+        the arm is not in the home zone, no via pose is configured, or the
+        joints cannot be read (the read failure is logged — the move that
+        follows will fail on the same dead link)."""
+        via = getattr(self, '_home_via_deg', None)
+        if via is None:
+            return True, ''
+        d_home = self._joint_dist_deg(self._home_joints_deg)
+        if d_home is None:
+            rospy.logwarn(f"[Arm REAL] {what}: joints unreadable — cannot tell whether the arm "
+                          "is in the folded home; no via move")
+            return True, ''
+        if d_home > getattr(self, '_home_via_zone_deg', 10.0):
+            return True, ''
+        rospy.loginfo(f"[Arm REAL] {what}: arm is in the folded home — via pose first "
+                      f"{[round(v, 1) for v in via]}")
+        try:
+            ret = self._movej_plain(via, 'home via pose')
+        except Exception as e:
+            rospy.logerr(f"[Arm REAL] via-pose move exception: {e}")
+            if 'timed out' in str(e).lower():
+                self._wait_motion_done(120.0)
+            return False, f"via pose: {e}"
+        if ret != 0:
+            return False, f"via pose: MoveJ error {ret}"
+        if self.cancel_requested:
+            return False, "cancelled"
+        return True, 'via'
+
+    def _via_for_joint_target(self, target_deg):
+        """The via rule for an absolute JOINT target (move_joint): out of
+        the folded home toward a working pose, or from a working pose into
+        the home zone, only through the via pose. A target that IS the via
+        pose, and a move that stays inside the home zone or outside it, go
+        direct. Returns (ok, message) like _leave_home_via."""
+        via = self._home_via_deg
+        zone = getattr(self, '_home_via_zone_deg', 10.0)
+        d_t_home = max(abs(a - b) for a, b in zip(target_deg, self._home_joints_deg))
+        d_t_via = max(abs(a - b) for a, b in zip(target_deg, via))
+        if d_t_via <= self.AT_POSE_TOL_DEG:
+            return True, ''
+        if d_t_home > zone:
+            return self._leave_home_via('move_joint')        # no-op unless in the home
+        # target inside the home zone: entering from outside goes via
+        d_c_home = self._joint_dist_deg(self._home_joints_deg)
+        d_c_via = self._joint_dist_deg(via)
+        if d_c_home is None or d_c_via is None:
+            rospy.logwarn("[Arm REAL] move_joint: joints unreadable — no via move")
+            return True, ''
+        if d_c_home <= zone or d_c_via <= self.AT_POSE_TOL_DEG:
+            return True, ''
+        rospy.loginfo("[Arm REAL] move_joint: target is in the folded home — via pose first "
+                      f"{[round(v, 1) for v in via]}")
+        try:
+            ret = self._movej_plain(via, 'home via pose')
+        except Exception as e:
+            rospy.logerr(f"[Arm REAL] via-pose move exception: {e}")
+            if 'timed out' in str(e).lower():
+                self._wait_motion_done(120.0)
+            return False, f"via pose: {e}"
+        if ret != 0:
+            return False, f"via pose: MoveJ error {ret}"
+        if self.cancel_requested:
+            return False, "cancelled"
+        return True, 'via'
+
     def move_to_home(self):
+        """MoveJ to the home pose — THROUGH the via pose unless the arm is
+        already in the home zone or standing on the via pose (user rule
+        2026-12-14: the folded home is entered only from the right-angle
+        pose, never straight from a working pose). Returns True when the
+        home MoveJ was accepted, False otherwise (the callers that ignore
+        the value behave as before)."""
         rospy.loginfo("[Arm REAL] Move to Home position")
         try:
             self.robot.Mode(0)
             time.sleep(0.3)
-            self.robot.SetSpeed(30)
-            ret = self.robot.MoveJ(self._home_joints_deg, tool=TOOL_ID, user=0)
-            if ret == 14:
-                rospy.logwarn("[Arm REAL] Joint cmd point error (14), resetting and retrying...")
-                self.robot.ResetAllError()
-                time.sleep(0.5)
-                ret = self.robot.MoveJ(self._home_joints_deg, tool=TOOL_ID, user=0)
-            if ret != 0:
-                rospy.logerr(f"[Arm REAL] MoveJ(Home) failed: {ret}")
+            via = getattr(self, '_home_via_deg', None)
+            if via is not None:
+                d_home = self._joint_dist_deg(self._home_joints_deg)
+                d_via = self._joint_dist_deg(via)
+                if d_home is None or d_via is None:
+                    rospy.logwarn("[Arm REAL] joints unreadable — going through the via pose")
+                    need_via = True
+                else:
+                    need_via = (d_home > getattr(self, '_home_via_zone_deg', 10.0)
+                                and d_via > self.AT_POSE_TOL_DEG)
+                if need_via:
+                    rospy.loginfo("[Arm REAL] Home: via pose first "
+                                  f"{[round(v, 1) for v in via]}")
+                    if self._movej_plain(via, 'home via pose') != 0:
+                        rospy.logerr("[Arm REAL] via pose not reached — NOT continuing to the "
+                                     "folded home (it would be a direct move)")
+                        return False
+                    if self.cancel_requested:
+                        rospy.logwarn("[Arm REAL] cancelled at the via pose — not continuing home")
+                        return False
+            return self._movej_plain(self._home_joints_deg, 'Home') == 0
         except Exception as e:
             rospy.logerr(f"[Arm REAL] Home move exception: {e}")
+            return False
 
     # --------------------------------------------------
     # EMERGENCY CANCEL
@@ -851,6 +989,7 @@ class ArmController:
                 q0 = next(q for q in scan_points if q.get("scan", True))
                 self._step_stop('start', 0, n_total, n_scan_total, q0)
             n_scan_seen = 0
+            via_done = False        # home via pose: checked before the scan's first motion
             for i, p in enumerate(scan_points):
 
                 if self.cancel_requested:
@@ -904,6 +1043,14 @@ class ArmController:
                 self.robot.SetSpeed(speed)
 
                 try:
+                    if not via_done:
+                        # user rule 2026-12-14: never straight out of the folded home
+                        v_ok, v_msg = self._leave_home_via('scan')
+                        if not v_ok:
+                            raise RuntimeError(f"home via pose not reached ({v_msg})")
+                        via_done = True
+                        if v_msg:
+                            self.robot.SetSpeed(speed)      # the via move ran at the home speed
                     if p["mode"] == "joint":
                         self._exec_joint(p["joints"])
                     elif p["mode"] == "pose":
@@ -2895,7 +3042,7 @@ class ArmController:
             rospy.logwarn_throttle(5.0, f"[Arm REAL] Joint read failed: {e}")
             return None
 
-    def move_cart(self, pose, vel=30.0, acc=50.0, linear=True, physical=False):
+    def move_cart(self, pose, vel=30.0, acc=50.0, linear=True, physical=False, via=True):
         """Absolute Cartesian move to [x,y,z mm, rx,ry,rz deg].
 
         Returns (ok, message). Blocks until the SDK call returns.
@@ -2921,6 +3068,10 @@ class ArmController:
         moves (the calibration view pose) ask for linear=False and only the
         small camera-frame correction steps stay linear.
 
+        ``via=True`` (2026-12-14, user rule): when the arm stands in the
+        folded home it is first driven to the home via pose (the right-angle
+        pose), see _leave_home_via. Only the relative jog passes False.
+
         The result strings deliberately keep the "move_cart" wording because
         ArmInterface attributes completions by that substring in
         /arm/state.result_message.
@@ -2934,6 +3085,12 @@ class ArmController:
         self.cancel_requested = False
         kind = "MoveL" if linear else "MoveCart"
         try:
+            if via:
+                v_ok, v_msg = self._leave_home_via('move_cart')
+                if not v_ok:
+                    if v_msg == 'cancelled':
+                        return False, "cancelled"
+                    return False, f"move_cart failed: home {v_msg}"
             target = [float(v) for v in pose]
             corr = getattr(self, '_cmd_corr', None)
             if physical and corr is not None and corr.enabled:
@@ -3034,7 +3191,7 @@ class ArmController:
 
         target = list(current)
         target[self.JOG_AXES.index(axis)] += delta
-        ok, msg = self.move_cart(target, vel=vel, acc=acc)
+        ok, msg = self.move_cart(target, vel=vel, acc=acc, via=False)
         if not ok:
             return ok, msg
         return True, f"jog {axis} {delta:+g} ok"
@@ -3043,7 +3200,7 @@ class ArmController:
     # the Fairino joint vector uses. j1 is the base.
     JOINT_NAMES = ('j1', 'j2', 'j3', 'j4', 'j5', 'j6')
 
-    def move_joint(self, joints_deg, vel=30.0, acc=50.0):
+    def move_joint(self, joints_deg, vel=30.0, acc=50.0, via=True):
         """Absolute joint move: MoveJ to [J1..J6] in degrees.
 
         Returns (ok, message). Blocks until the SDK call returns. The
@@ -3053,6 +3210,10 @@ class ArmController:
         makes per row and the home pose uses. No reach or collision check
         below this (none exists for MoveJ anywhere in the stack); the
         controller refuses a joint limit with its own error code.
+
+        ``via=True`` (2026-12-14, user rule): out of the folded home only
+        through the home via pose (_leave_home_via) — unless the target is
+        itself inside the home zone. Only the relative jog passes False.
         """
         if len(joints_deg) != 6:
             return False, "move_joint needs 6 values [j1 .. j6]"
@@ -3063,6 +3224,12 @@ class ArmController:
         self.cancel_requested = False
         try:
             target = [float(v) for v in joints_deg]
+            if via and getattr(self, '_home_via_deg', None) is not None:
+                v_ok, v_msg = self._via_for_joint_target(target)
+                if not v_ok:
+                    if v_msg == 'cancelled':
+                        return False, "cancelled"
+                    return False, f"move_joint failed: home {v_msg}"
             rospy.loginfo(f"[Arm REAL] MoveJ (joint) → {[round(v, 2) for v in target]} "
                           f"(vel={vel}, acc={acc})")
             ret = self.robot.MoveJ(target, TOOL_ID, 0,
@@ -3108,7 +3275,7 @@ class ArmController:
             return False, "refused: current joint angles unreadable"
         target = list(current)
         target[self.JOINT_NAMES.index(name)] += delta
-        ok, msg = self.move_joint(target, vel=vel, acc=acc)
+        ok, msg = self.move_joint(target, vel=vel, acc=acc, via=False)
         if not ok:
             return ok, msg
         return True, f"jog {name} {delta:+g} deg ok"

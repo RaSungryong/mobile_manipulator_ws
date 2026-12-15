@@ -1,0 +1,55 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KTL 시험 결과</title><style>
+:root{--surface:#ffffff;--panel:#f6f6f6;--text:#191919;--text2:#666666;--grid:#e3e3e3;
+--s1:#257de0;--s2:#f47230;--good:#0aac23;--bad:#dc3c3d;--line:#cfcfcf}
+@media (prefers-color-scheme: dark){:root{--surface:#191919;--panel:#242424;--text:#efefef;
+--text2:#9c9c9c;--grid:#333333;--s1:#338ced;--s2:#e76624;--line:#444444}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface);color:var(--text);
+font:15px/1.55 "Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:34px 0 10px}
+.sub{color:var(--text2);margin:0 0 18px}
+.verdict{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0 6px}
+.tile{background:var(--panel);border-radius:10px;padding:14px 18px;min-width:190px}
+.tile .k{color:var(--text2);font-size:13px}.tile .v{font-size:30px;font-weight:700;line-height:1.25}
+.tile .u{font-size:15px;font-weight:400;color:var(--text2);margin-left:4px}
+.badge{display:inline-block;border-radius:6px;padding:1px 10px;color:#fff;font-weight:700}
+.badge.ok{background:var(--good)}.badge.no{background:var(--bad)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--text2);font-weight:500;font-size:13px}
+td:first-child,th:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.legend{display:flex;gap:18px;color:var(--text2);font-size:13px;margin:4px 0 8px;align-items:center}
+.legend svg{vertical-align:-3px;margin-right:5px}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,440px));gap:16px}
+@media (max-width:640px){.charts{grid-template-columns:1fr}}
+.chart{background:var(--panel);border-radius:10px;padding:12px}
+.chart h3{font-size:14px;margin:0 0 2px}.chart p{margin:0 0 6px;color:var(--text2);font-size:13px}
+.chart svg{width:100%;height:auto;display:block}
+svg text{fill:var(--text2);font-size:11px;font-family:inherit}
+a{color:var(--s1)}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.photos figure{margin:0;background:var(--panel);border-radius:10px;overflow:hidden}
+.photos img{width:100%;display:block}
+.photos figcaption{padding:7px 10px;font-size:13px;color:var(--text2)}
+.photos b{color:var(--text)}
+.note{color:var(--text2);font-size:13px}
+.warn{border-left:4px solid var(--bad);padding:6px 12px;background:var(--panel);margin:10px 0}
+#tip{position:fixed;pointer-events:none;background:var(--text);color:var(--surface);
+padding:5px 9px;border-radius:6px;font-size:12px;display:none;white-space:pre;z-index:9}
+.mark{cursor:default}
+@media print{.photos{grid-template-columns:repeat(4,1fr)}h2{break-after:avoid}}
+</style></head><body><main>
+<h1>KTL 시험 결과</h1>
+<p class="sub">저장된 사진에서 다시 계산한 결과 문서입니다.</p>
+<div class="scroll"><table><tr><th>시험 시작</th><th>항목</th><th>문서</th><th>문서 작성</th></tr>
+<tr><td>2026-12-14 18:51:20</td><td style="text-align:left">항목 3 — 최고속도</td><td style="text-align:left"><a href="20261214_185120_v1.00_speed/report.html">20261214_185120_v1.00_speed</a></td><td>2026-12-14 18:51</td></tr>
+<tr><td>2026-12-14 17:57:22</td><td style="text-align:left">항목 2 — 위치추정 오차</td><td style="text-align:left"><a href="20261214_175722_localization/report.html">20261214_175722_localization</a></td><td>2026-12-14 18:03</td></tr>
+<tr><td>2026-12-14 16:30:58</td><td style="text-align:left">항목 1 — 이송 후 TCP 반복위치 오차</td><td style="text-align:left"><a href="20261214_163058_tcp_repeatability/report.html">20261214_163058_tcp_repeatability</a></td><td>2026-12-14 17:46</td></tr>
+<tr><td>2026-12-10 20:39:29</td><td style="text-align:left">항목 3 — 최고속도</td><td style="text-align:left"><a href="20261210_203929_v1.00_speed/report.html">20261210_203929_v1.00_speed</a></td><td>2026-12-14 18:44</td></tr>
+<tr><td>2026-12-10 20:29:53</td><td style="text-align:left">항목 3 — 최고속도</td><td style="text-align:left"><a href="20261210_202953_v1.00_speed/report.html">20261210_202953_v1.00_speed</a></td><td>2026-12-14 18:44</td></tr>
+</table></div>
+</main></body></html>

@@ -36,7 +36,7 @@ import importlib
 DRY_RUN = True                  # True: print the plan through the chain, nothing moves
 PLATE_IS_CLEAR = False          # set True once the mould and the six cross tags are off the plate
 
-TAGS = [106]                    # drive tags, in driving order (plate 1: 100..125, plate 2: 126..150)
+TAGS = [105, 106]                    # drive tags, in driving order (plate 1: 100..125, plate 2: 126..150). TAGS = [100, 101, 102, ...]처럼 나열하면 순서대로 이동하며 잼
 SESSION = None                  # None = today's date (YYYYMMDD); name it to keep sessions apart
 RESUME = True                   # continue an unfinished tag (see above); False = always start over
 STOP_AFTER = 's00'              # a step id to stop after ('s00', 's15', 'x_ns_lo', ...), None = whole tag

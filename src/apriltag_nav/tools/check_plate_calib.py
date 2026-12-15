@@ -531,6 +531,69 @@ if ok12:
           'the flat plate reads flat again: plane rms %s -> %s mm' % (
               ['%.2f' % res[t][0]['result']['plane']['rms_mm'] for t in res], ['%.2f' % res[t][1]['plane']['rms_mm'] for t in res]))
 
+# =====================================================================
+section('13. model check: extra crossings in the groove probe (2026-12-14, O-22)')
+from apriltag_nav.plate_calib import probe as pb13      # noqa: E402
+stop13 = pl.plan_for_tag(104, MAP_TAGS).stop
+EX13 = [('x_ew2', 'ew', 0, -860), ('x_ns_mid', 'ns', -600, -800), ('x_ns300', 'ns', -300, -600), ('x_ew_near', 'ew', -1200, -750)]
+made = [pl.extra_crossing(stop13, *e) for e in EX13]
+check([c.step for c in made] == [e[0] for e in EX13] and made[0].a == (-860.0, -50.0) and made[1].b == (-550.0, -800.0),
+      'the four extra crossings of tag 104 are built (second E-W groove, N-S groove straight ahead, next N-S groove, near E-W)')
+bad13 = [('x_ew', 'ew', 0, -860), ('x_q', 'ew', 1200, -860), ('x_q', 'ns', -600, -1180), ('x_q', 'ns', -300, -800),
+         ('x_q', 'ns', 0, -800), ('x_q', 'ew', 0, -610), ('x_q', 'ns', -450, -800), ('x_q', 'zz', 0, 0), ('q', 'ew', 0, -860)]
+refused = 0
+for e in bad13:
+    try:
+        pl.extra_crossing(stop13, *e)
+    except ValueError:
+        refused += 1
+check(refused == len(bad13), 'refused: a standard name, out of reach, at an intersection, beside a recess, no such groove, '
+      'bad kind, bad name (%d of %d)' % (refused, len(bad13)))
+
+
+def check13(name, dq):
+    plan = pl.plan_for_tag(104, MAP_TAGS)
+    plan.crossings += [pl.extra_crossing(plan.stop, *e) for e in EX13]
+    rig = sim.SimRig(true_pose(plan.stop), MODEL, chain_err=sim.pose_T(12.0, -9.0, 6.0, 0.4), noise_mm=0.01, dq_deg=dq)
+    out = pb13.run_model_check(rig, os.path.join(TMP, name), plan, MODEL)
+    return out, st.TagStore(os.path.join(TMP, name), 104).load_rows(), plan, rig
+
+
+o13, rows13, plan13, rig13 = check13('mc_perfect', None)
+check(o13['status'] == 'done' and o13['steps'][-5:] == [e[0] for e in EX13] + ['recheck']
+      and o13['probe_settings']['mode'] == 'model_check' and len(o13['probe_settings']['extra']) == 4,
+      'the calibration procedure runs over the plan + the extras (%s; %d readings)' % (o13.get('reason', 'done'), rig13.n_reads))
+if o13['status'] == 'done':
+    f13 = o13['model_check']['features']
+    check(sorted(f13) == sorted(e[0] for e in EX13) and all(abs(v['diff_mm']) < 0.4 for v in f13.values()),
+          'a right arm reads every extra groove where the plate has it: %s mm' % {k: v['diff_mm'] for k, v in f13.items()})
+    T13 = true_pose(plan13.stop)
+    check(pose_error(o13['result'], T13)[0] < 0.2, 'and the pose is the calibration\'s own (%.2f mm from the true one)'
+          % pose_error(o13['result'], T13)[0])
+    check(rig13.min_case_clearance > 12.0, 'case clearance %.1f mm' % rig13.min_case_clearance)
+DQ13 = [0.0, -0.34, -0.53, 0.0, 0.0, 0.0]
+o13, rows13, plan13, rig13 = check13('mc_dq', DQ13)
+check(o13['status'] == 'done', 'the same run with joint zeros off by -0.34 / -0.53 deg (%s)' % o13.get('reason', 'done'))
+if o13['status'] == 'done':
+    f_u = o13['model_check']['features']
+    f_t = pb13.model_check(rows13, plan13, sensor.SensorModel(dq_deg=DQ13))['features']
+    check(-19.0 < f_u['x_ew2']['diff_mm'] < -13.0, 'solved with the URDF the second E-W groove reads %+.1f mm off its 1200 mm '
+          '(no drive record needed)' % f_u['x_ew2']['diff_mm'])
+    check(-5.0 < f_u['x_ns_mid']['diff_mm'] < -2.5 and 1.5 < f_u['x_ew_near']['diff_mm'] < 4.0,
+          'and the wall straight ahead / the near E-W crossing %+.1f / %+.1f mm' % (f_u['x_ns_mid']['diff_mm'], f_u['x_ew_near']['diff_mm']))
+    check(all(abs(v['diff_mm']) < 0.4 for v in f_t.values()),
+          'solved with the true offsets every extra is back: %s mm' % {k: v['diff_mm'] for k, v in f_t.items()})
+    check(len(pb13.model_check_lines(o13['model_check'])) == 5, 'report text: one line per extra groove')
+# the waveform probe is what it was; backward=False is new
+o13 = pb13.run_probe(sim.SimRig(true_pose(stop13), MODEL, noise_mm=0.01), os.path.join(TMP, 'mc_plain'),
+                     pl.plan_for_tag(104, MAP_TAGS), MODEL, surface_points=8)
+check(o13['status'] == 'done' and sorted(o13['probe']['crossings']) == ['x_ew', 'x_ns_lo'] and 'model_check' not in o13
+      and any(s_.endswith('_bwd') for s_ in o13['steps']), 'the waveform probe is unchanged: both directions, no model check')
+o13 = pb13.run_probe(sim.SimRig(true_pose(stop13), MODEL, noise_mm=0.01), os.path.join(TMP, 'mc_fwd'),
+                     pl.plan_for_tag(104, MAP_TAGS), MODEL, surface_points=8, crossings=['x_ew'], backward=False)
+check(o13['status'] == 'done' and o13['steps'][-1] == 'x_ew_fwd' and not any(s_.endswith('_bwd') for s_ in o13['steps']),
+      'backward=False: forward passes only')
+
 shutil.rmtree(TMP, ignore_errors=True)
 print('\n%d ok, %d failed' % (OK[0], FAILED[0]))
 sys.exit(1 if FAILED[0] else 0)

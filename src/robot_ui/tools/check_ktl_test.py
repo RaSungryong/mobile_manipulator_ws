@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Offline checks of the KTL test sequences (robot_ui.ktl_test and the three
-plugins ktl_repeatability / ktl_localization / ktl_speed_test, 2026-12-10)
+Offline checks of the KTL test sequences (robot_ui.ktl_test and the
+plugins ktl_localization / ktl_speed_test, 2026-12-10; item 1's plugin
+ktl_repeatability is the TCP method since 2026-12-14 and has its own check,
+check_ktl_tcp_repeat.py — the base-only sequence is still checked here)
 against a fake bridge: a base that "arrives" on a tag with a planted bias
 and scatter, front_cam detections with frame noise, and a canned speed-run
 result. Records go to a temp dir; nothing touches ROS.
@@ -30,6 +32,11 @@ sys.path.insert(0, os.path.join(HERE, '..', 'plugins'))
 from apriltag_nav import paths                              # noqa: E402
 TMP = tempfile.mkdtemp(prefix='ktl_check_')
 paths.KTL_TEST_DIR = TMP                                    # before ktl_test is imported
+# ... and the frame folder of the TCP test: a plugin reloads ktl_test, so the
+# module constant cannot be patched afterwards (2026-12-14: with the plugin
+# file left at DRY_RUN = False this check wrote 4x4 px fake frames into the
+# real results/ktl_test)
+paths.RESULTS_DIR = os.path.join(TMP, 'results')
 
 from robot_ui import ktl_test as K                          # noqa: E402
 from robot_ui import tip_check as TC                        # noqa: E402
@@ -59,6 +66,7 @@ class FakeBridge:
         self.bias = bias or {}
         self.sd_stop = sd_stop
         self.calls = []
+        self.grabs = []
         self.ts = {'state': 'IDLE', 'task': None, 'stamp': time.time() - 10,
                    'charging': False, 'charge_phase': 'working'}
         self._pending = None
@@ -69,6 +77,7 @@ class FakeBridge:
         self.wrong_id_gotos = {}        # GOTO number -> id front_cam shows instead
         self.blind_gotos = set()        # GOTO numbers after which no tag is seen
         self.n_goto = 0
+        self.instant_gotos = set()      # GOTO numbers that start AND finish between two polls
         self.estop = False
         self.lift_mm = 0.0
         self.joints = list(HOME_DEG)
@@ -97,6 +106,12 @@ class FakeBridge:
             tag = int(cmd.split()[1])
             self.n_goto += 1
             self._pending = ('goto_%d' % tag, 0)
+            if self.n_goto in self.instant_gotos:
+                # already on the tag: the executor is back in IDLE before the
+                # caller looks even once
+                self._pending = None
+                self.ts = dict(self.ts, state='IDLE', task=None, stamp=time.time() + 0.01,
+                               note="task 'goto_%d' completed" % tag)
             self.goto_ok = self.n_goto not in self.fail_gotos
             if self.goto_ok:
                 self.tag = tag
@@ -124,6 +139,15 @@ class FakeBridge:
 
     def arm_snapshot(self):
         return {'pose_valid': True, 'tcp_pose': [0.0] * 6, 'joints': list(self.joints)}
+
+    # ---- frames for the report (no tag in them: the report has nothing to measure)
+    def grab_image(self, cam, timeout):
+        import numpy as np
+        self.grabs.append(cam)
+        return np.zeros((48, 64, 3), np.uint8)
+
+    def camera_info(self, cam, timeout):
+        return [60.0, 0, 32.0, 0, 60.0, 24.0, 0, 0, 1.0], [0.0] * 5, (64, 48)
 
     # ---- speed run
     def mobile_speed_test(self, speed, max_distance_m, accel=None, decel=None,
@@ -293,6 +317,22 @@ def main():
           and os.path.isfile(os.path.join(r['dir'], 'summary.yaml')),
           'Stop: no further drive, the partial result is still written')
 
+    print('a GOTO that finishes between two polls (the base already stands on the tag)')
+    b = FakeBridge({105: (0.0, 0.0)}, 0.0)
+    b.instant_gotos = {1}
+    ok, msg, _t = TC._goto(Ctx(b), 105)
+    check(ok, f'accepted on the completion note + a new mobile seq ({msg})')
+    b = FakeBridge({105: (0.0, 0.0)}, 0.0)
+    b.tag = 105
+    # the same note left by an EARLIER goto_105, republished with a fresh stamp,
+    # while this command is never picked up: not a completion
+    b.ts = dict(b.ts, state='IDLE', task=None, stamp=time.time() + 5.0,
+                note="task 'goto_105' completed")
+    ok, msg = TC._wait_task(Ctx(b), 'goto_105', 5.0, ack_s=0.5, finished=lambda: False)
+    check(not ok and 'did not start' in msg, 'a stale completion note without a new seq is not accepted')
+    ok, msg = TC._wait_task(Ctx(b), 'goto_105', 5.0, ack_s=0.5)
+    check(not ok and 'did not start' in msg, 'without the evidence callback the old rule stands')
+
     print('item 2 — localization')
     TAGS = [102, 105, 107, 109, 111, 114, 116, 119, 122, 124]
     b = FakeBridge({t: (2.0, 1.0) for t in TAGS}, sd_stop=0.5)
@@ -304,6 +344,26 @@ def main():
           and rows[0]['recognised_tag'] == '102' and rows[0]['match'] == '1',
           'ten tags, one arrival each; mean distance = the planted 2.2 mm offset; 10/10 recognised',
           str(r))
+    img_dir = os.path.join(K.IMAGE_ROOT, os.path.basename(r['dir']))
+    names = sorted(f for f in os.listdir(img_dir) if f.endswith('.png'))
+    cam = yaml.safe_load(open(os.path.join(img_dir, 'camera.yaml')))
+    check(names == ['t%02d_tag%d.png' % (i + 1, t) for i, t in enumerate(TAGS)]
+          and [x['image'] for x in rows] == names and b.grabs == ['front_cam'] * 10
+          and cam['camera'] == 'front_cam' and cam['image_size'] == [64, 48] and len(cam['K']) == 9
+          and 'ground_plane' in cam,
+          'one front_cam frame per stop, named by order and commanded tag, and camera.yaml beside them')
+    check(os.path.isfile(os.path.join(img_dir, 'report.html'))
+          and os.path.isfile(os.path.join(K.IMAGE_ROOT, 'index.html'))
+          and r.get('report') and '/ktl/' in c.text() and img_dir.startswith(TMP),
+          'the report page and the index are written when the run ends (temp dir)')
+    b = FakeBridge({t: (2.0, 1.0) for t in TAGS}, sd_stop=0.5)
+    r2 = K.run_localization(Ctx(b), K.LocalizeSettings(TAGS, settle_s=0.0, save_images=False))
+    # (two runs inside one second share a record name, so the folder test
+    # only applies when the names differ)
+    check(r2['pass'] and b.grabs == [] and 'report' not in r2
+          and (os.path.basename(r2['dir']) == os.path.basename(r['dir'])
+               or not os.path.isdir(os.path.join(K.IMAGE_ROOT, os.path.basename(r2['dir'])))),
+          'save_images off: no frame, no folder, no report — the result is the same')
     b = FakeBridge({}, sd_stop=0.5)
     b.wrong_id_gotos = {3: 108}
     r = K.run_localization(Ctx(b), K.LocalizeSettings(TAGS, settle_s=0.0))
@@ -472,27 +532,72 @@ def main():
                                             ladder=[(0.3, 1)], runs_csv=old_csv))
     check(r is None and len(b.calls) == 1, 'a hold the free straight cannot take is refused')
 
+    print('item 3 — drive log and report when a run ends')
+    full = os.path.join(TMP, 'speed', '20990101_000000_v1.00.csv')
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, 'w', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['t_s', 'phase', 'cmd_v', 'cmd_w', 'v_meas', 'v_twist', 's_m', 'lateral_m',
+                    'yaw_err_deg', 'odom_age_s'])
+        dist = 0.0
+        for i in range(401):                      # 8 s at 20 ms: up, 1 s held, down
+            t = i * 0.02
+            cmd = min(0.3 * t, 1.05) if t < 4.5 else max(0.0, 1.05 - 0.3 * (t - 4.5))
+            v = max(0.0, cmd - 0.03) if t < 4.5 else cmd + 0.03 * (cmd > 0)
+            dist += v * 0.02
+            ph = 'accel' if t < 3.5 else 'hold' if t < 4.5 else 'decel' if cmd > 0 else 'settle'
+            w.writerow([round(t, 4), ph, round(cmd, 4), 0.0, round(v, 4), round(v, 4),
+                        round(dist, 4), 0.001, 0.0, 0.015])
+    b = FakeBridge()
+    b.speed_detail = {'reached': True, 'end_reason': 'reached', 'v_peak_mps': 1.05,
+                      'distance_m': 4.2, 'lateral_max_m': 0.001, 'stop_distance_m': 1.9,
+                      'stop_distance_predicted_m': 2.2, 'log': full}
+    c = Ctx(b)
+    runs2 = os.path.join(TMP, 'speed_rep', 'speed_runs.csv')
+    r = K.run_speed(c, K.SpeedSettings(1.0, 7.4, hold_s=1.0, armed=True, countdown_s=0,
+                                       ladder=[(0.3, 0)], runs_csv=runs2))
+    rep = os.path.join(K.IMAGE_ROOT, '20990101_000000_v1.00_speed')
+    page = open(os.path.join(rep, 'report.html'), encoding='utf-8').read() if os.path.isdir(rep) else ''
+    txt = c.text()
+    check(r and r[0] and 'drive log of run' in txt and 'measured [m/s]' in txt
+          and sum(1 for ln in c.lines if ln.rstrip().endswith('*')) >= 2
+          and '1 m/s REACHED' in txt and '/ktl/20990101_000000_v1.00_speed/report.html' in txt,
+          'the drive log is printed into the script log, rows at or above 1 m/s starred')
+    check('✓ 달성' in page and '<polyline' in page and 'drive_log.csv' in page
+          and os.path.isfile(os.path.join(rep, 'drive_log.csv')) and rep.startswith(TMP)
+          and '항목 3' in open(os.path.join(K.IMAGE_ROOT, 'index.html'), encoding='utf-8').read(),
+          'report page with the speed graph + a copy of the time series, listed in the index (temp dir)')
+    from robot_ui import ktl_report as KR
+    st = KR.speed_stats(KR.read_speed_log(full), 1.0)
+    check(abs(st['v_peak'] - 1.05) < 0.031 and st['reached'] and st['above'] is not None
+          and 1.0 < st['above'][2] < 1.6 and not KR.speed_stats(KR.read_speed_log(full), 1.2)['reached'],
+          'peak and the unbroken time at or above the goal are read from the time series',
+          str(st['above']))
+
     print('the plugin files')
     import ktl_repeatability as P1
     import ktl_localization as P2
     import ktl_speed_test as P3
     check(P3.ARMED is False and P3.FREE_STRAIGHT_M == 0.0 and 0.3 <= P3.TARGET_SPEED_MPS <= 1.0
-          and P1.COUNT == 10 and len(P2.TAGS) == 10 and (P1.TAG_A, P1.TAG_B) == (105, 106),
-          'defaults: speed test not armed, no free straight entered; 10 arrivals; 10 tags')
+          and P1.DRY_RUN is True and len(P2.TAGS) == 10 and (P1.TAG_FIRST, P1.TAG_SECOND) == (106, 105),
+          'defaults: speed test not armed, no free straight entered; item 1 a dry run; 10 tags')
     known = K._map_tags()
-    check(all(t in known for t in P2.TAGS + [P1.TAG_A, P1.TAG_B]), 'every default tag is in map.yaml')
+    check(all(t in known for t in P2.TAGS + [P1.TAG_FIRST, P1.TAG_SECOND]), 'every default tag is in map.yaml')
     b = FakeBridge()
     c = Ctx(b)
     P3.run(c)
     check(b.calls == [] and 'FREE_STRAIGHT_M is not set' in c.text(), 'ktl_speed_test as shipped moves nothing')
+    # ktl_repeatability is the TCP method since 2026-12-14 (its own check:
+    # check_ktl_tcp_repeat.py); the base-only sequence stays in the module.
     b = FakeBridge({}, sd_stop=1.0)
     c = Ctx(b)
-    P1.SETTLE_S = 0.0
-    P1.run(c)
-    check(len(gotos(b)) == 21 and 'item 1: PASS' in c.text(), 'ktl_repeatability runs end to end', c.lines[-1])
+    K.run_repeatability(c, K.RepeatSettings(settle_s=0.0))
+    check(len(gotos(b)) == 21 and 'item 1: PASS' in c.text(),
+          'the base-only reference sequence (run_repeatability) still runs end to end', c.lines[-1])
     b = FakeBridge({}, sd_stop=1.0)
     c = Ctx(b)
     P2.SETTLE_S = 0.0
+    P2.DRY_RUN = False          # whichever way the file was left after a real run
     P2.run(c)
     check(gotos(b) == P2.TAGS and 'item 2: PASS' in c.text(), 'ktl_localization runs end to end', c.lines[-1])
     check(all(d.startswith(TMP) for d in [K.KTL_DIR, K.SPEED_DIR]),

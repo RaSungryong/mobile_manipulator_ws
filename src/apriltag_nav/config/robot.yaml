@@ -1391,6 +1391,18 @@ arm_calibration:
 # new home -> CSV home row -> path -> CSV home row -> new home.
 arm_home:
   joints_rad: [-1.571074, -2.145884, 2.437853, -1.063410, -1.570761, 0.000016]
+  # VIA pose (user rule, 2026-12-14): the arm never moves straight between
+  # the folded home above and a working pose. Leaving the home (move_cart,
+  # move_joint, the first motion of a scan) and returning to it
+  # (move_to_home) both pass through this pose — the right-angle pose that
+  # was the home until 2026-12-10: (-90, -90, 90, -90, -90, 0) deg, tool
+  # straight down, flange (-159, 700, 774) mm. Relative jogs are not
+  # rerouted. "In the home" = every joint within via_zone_deg of
+  # joints_rad. via_enabled false = direct moves (the 12-10 .. 12-14
+  # behaviour). arm_node reads this at start.
+  via_joints_rad: [-1.570796, -1.570796, 1.570796, -1.570796, -1.570796, 0.0]
+  via_enabled: true
+  via_zone_deg: 10.0
 
 # Keyence DL-EN1 displacement sensor closed-loop tuning
 keyence:

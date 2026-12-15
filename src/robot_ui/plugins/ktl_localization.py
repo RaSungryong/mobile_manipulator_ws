@@ -23,11 +23,11 @@ import robot_ui.ktl_test as ktl_test
 
 # Ten tags, any ten of map.yaml. This default takes five of the zone B lane
 # and five of the zone C lane (plate 1), in driving order.
-TAGS = [102, 105, 107, 109, 111, 114, 116, 119, 122, 124]
+TAGS = [102, 103, 104, 105, 106, 107, 108, 109, 110, 111]
 FRAMES = 15                 # front_cam frames per value (median), at rest
 SETTLE_S = 1.0              # wait after the GOTO finished, before measuring
 UNDOCK_IF_CHARGING = True   # send UNDOCK first when the robot is charging
-DRY_RUN = False             # True: read the current view once, move nothing
+DRY_RUN = True             # True: read the current view once, move nothing
 
 
 def run(ctx):

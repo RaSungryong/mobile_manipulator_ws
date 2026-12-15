@@ -44,7 +44,20 @@ record rules as `docs/discussions/`) — read its `README.md` and
 user's (`05_decisions_kr.md`: all three measured by the robot's own
 sensors) and the three Scripts-tab plugins `ktl_repeatability` /
 `ktl_localization` / `ktl_speed_test` implement them
-(`06_run_procedure_kr.md`); the speed run is a test-only motion inside
+(`06_run_procedure_kr.md`). **All three were self-tested on the robot by
+2026-12-14 (1.10 mm / 2.82 mm, 10 of 10 / 1.065 m/s) and the user fixed the
+methods for the certified test (D-20); each run ends by writing a report
+page served as `:8080/ktl/` (`robot_ui/ktl_report.py`); the proposal mail
+to the examiner is `07_ktl_proposal_mail_kr.md`.** **Item 1 since 2026-12-14 (D-11, D-12) is the
+arm TCP's repeatability after a transfer**: stops 106 / 105 alternately, at
+each the arm goes to two TAUGHT plate poses P1 / P2 (world poses in
+`config/ktl_tcp_points.yaml`, stored with `robot_ui/tools/ktl_teach_point.py
+P1` when the user says "지금 자세를 P1 지점으로 지정해줘" — it only
+listens) and hand_cam reads a fixed tag under each (temporarily tags 25 /
+26, 60 mm); 5 visits per stop, mean of the two points' deviations <= 10 mm
+(`ktl_test.run_tcp_repeatability`, plugin `ktl_repeatability`, `DRY_RUN`
+True as shipped; the front_cam base-only `run_repeatability` is kept as a
+reference, no plugin); the speed run is a test-only motion inside
 `mobile_node` (`apriltag_nav/speed_test.py`, `robot.yaml speed_test`).
 
 **Read `docs/HANDOVER.md` before substantive work** — it is the short
@@ -205,6 +218,10 @@ keeping was deleted (see the Work Log entry).
 <ws>/log/apriltag_nav/nav_log/<day>/<ts>_<cmd>.yaml mobile_controller alignment_result_dir
 <ws>/log/apriltag_nav/calib_pair_20260915_a/        the 2026-09-15 front_cam tilt-fit snapshots
 <ws>/log/apriltag_nav/tip_check/<session>/         robot_ui tip-tour records (frames in results/tip_check)
+<ws>/results/ktl_test/<ts>_<item>/                  KTL items 1 / 2 photos (2026-12-14; NOT in .gitignore yet):
+                                                    v<visit>_tag<stop>_<P>.png (hand_cam) / t<order>_tag<id>.png +
+                                                    camera.yaml (front_cam); report.html + report_values.csv made from
+                                                    them (robot_ui.ktl_report), index.html; served as :8080/ktl/
 <ws>/log/apriltag_nav/ktl_test/<ts>_<item>/         KTL test records (2026-12-10): runs.csv + summary.{csv,yaml}
                                                     per repeatability / localization session; speed/ =
                                                     speed_runs.csv (one row per run, cumulative — the speed
@@ -1221,6 +1238,24 @@ moment when nobody expects motion. Going to the home pose is explicit only —
 (This is the **arm home pose**, not lift origin homing — see the terminology
 table two sections down. `lifter_node` follows the same startup rule for
 its own, unrelated reason.)
+
+⚠️ **The folded home is left and entered ONLY through the via pose (user
+rule, 2026-12-14, workspace-wide: "접힌 홈 자세에서 정반 쪽으로 곧장 가지
+말고, 항상 ㄱ자 직각자세를 거쳐서 … 돌아올 때도").** The via pose is the
+right-angle pose that was the home until 2026-12-10, (−90, −90, 90, −90,
+−90, 0)°, `robot.yaml arm_home.via_joints_rad` (`via_enabled`,
+`via_zone_deg` 10: "in the home" = every joint within 10° of it). It lives
+in `ArmController`, so every commander gets it: `move_to_home` goes working
+pose → via → home (straight home only from the via pose or from inside the
+zone; a refused via MoveJ ends the move there, and `/arm/move_home` then
+answers failure instead of "home"); `move_cart`, `move_joint` and the first
+motion of a scan call `_leave_home_via` and drive to the via pose first when
+the arm stands in the home zone (`move_joint` also when its TARGET is in the
+zone and the arm is not). NOT rerouted: the relative jogs (`jog`,
+`jog_joint`) and the standoff loop — a 1° jog at home stays a 1° jog — and a
+Cartesian target that happens to lie in the home zone (not detectable
+without IK). The via move runs at `SetSpeed(30)`; callers' timeouts must
+allow a few seconds more. `tools/check_scan_progress.py` pins it.
 
 `arm_controller.py` follows this. Don't reintroduce an init-time home to "get to a known state".
 
@@ -2433,6 +2468,266 @@ No map, code or tag was touched.
   Draft map, table and the three figures regenerated: 55 tags, 108 edges. Noted for the first drive (V-08):
   corridor hops run without predictive steering (`predictive_centering.disabled_tag_ranges: [[400, 499]]`), and
   no hop over 0.8 m is on record. O-16 is now tag 501 alone (402 / 405 go away).
+
+### 2026-12-14 — Plate calibration analysis continued on the robot PC: the existing data cannot choose the arm model; a "model check" run (extra groove crossings) built, not yet run
+
+User, back on the robot PC: "핸드오버 읽고 분석 이어가자". Nothing had been done on the lab PC (origin/real was still the
+12-11 commit). Calculation only, on the 12-11 raw files of tags 104 / 105 / 106; the robot did not move. Records: 06
+"관절 영점을 정반 자료로 맞춰 보기", O-22, V-09, HANDOVER 0-2.
+
+**What the fit showed.** Re-solving the three tags over a J2 x J3 grid (everything is close to linear in the offsets):
+the plane residual depends on J2 + J3 only (valley at −0.58 deg, rms 0.21–0.29 mm vs 0.95; the two joints' residual
+patterns correlate 1.00) and both stop-to-stop distances on 0.87·J2 + J3 only (104 → 105 = 410.1 + 9.9·J2 + 11.3·J3,
+105 → 106 = 395.4 − 5.4·J2 − 6.2·J3; drive record 399 / 401 ± 3 → −0.95 deg; the September offsets give −0.83). The
+reason: every reading is taken tool-down with the tip at plate height, a two-parameter family of arm poses (azimuth,
+reach) on which a J2 and a J3 zero error look alike. The two lines are almost parallel, so J2 / J3 alone meet both only
+at **J2 +3.5, J3 −4.1 deg** — and a flatness-only fit lands there by itself (+3.7 ± 0.7 / −4.4 ± 0.8, distances
+398.2 / 402.2 without having used them, the 103 probe's plane held out 0.93 → 0.14 mm, 0.50 with the September set).
+The 12-11 "J2 −0.66 / J3 +0.10" was one point of that valley. 3–4 deg is not credible as a zero error (9 sigma from
+September; the sheet sessions would have shown 20–30 mm) — more likely the chassis lean / arm sag in the flatness
+expressed along a degenerate direction — but the plate data cannot exclude it. With September as a prior: J2 +0.26,
+J3 −0.90, J4 −0.23, J5 −0.13. **Why it matters:** the candidates that fit the plate equally predict the tip 20–37 mm
+apart at mould height (300–500 mm above the plate, tool down; URDF vs September 5–11 mm), so the choice cannot be
+made from plane + distances. Calibrating tag 107 (proposed 12-11) is a weak test: −4.3 vs −5.6 mm against ±3 mm.
+
+**The test that separates them, built:** a stop's plan measures exactly what its pose needs (two N-S crossings, one
+E-W groove), so there is no redundancy inside a stop; one more groove of known position shows the model error with no
+drive record. `plan.extra_crossing(stop, name, 'ns' | 'ew', groove, at)` (refuses a groove that is not there, a pass
+within 60 mm of an intersection, beside a recess / the rim, ends outside 650–1150 mm of flange reach),
+`probe.run_model_check` = the calibration procedure itself (`TagRun.run`, the code that ran three times on 12-11) over
+the tag's plan + the extras, in a `check_<stamp>` session, then `probe.model_check`: the extras' far wall / groove
+middle through the pose solved from the standard crossings vs the CAD position. Plugin `plate_calib_groove_probe`:
+`EXTRA = [...]` (None = the waveform probe as before; examples for 104 / 105 in the file), `BACKWARD` for the waveform
+passes; `plate_calib_tool.py modelcheck SESSION [--dq …]` re-reads a record with other arm models. Predicted for tag
+104 solved with the URDF (September / J2 +3.5 J3 −4.1 / prior + plate / URDF right): second E-W groove `x_ew2` (y = 0
+at x = −860) **−15.9 / −22.7 / −14.4 / 0 mm**, the x = −600 wall straight ahead −3.7 / −7.6 / −3.6 / 0, the x = −300
+wall −2.9 / −2.7 / −2.5 / 0, the near crossing of the y = −1200 groove +3.1 / +5.1 / +3.0 / 0; tag 105 mirrors
+`x_ew2` (+15.9). A first version made dense waveform passes over the extras (±30 mm): with the chain's error plus
+the model's ~16 mm the groove fell out of the window in the simulator — hence the calibration's own ±50 mm coarse +
+fine crossing. Separating J2 from J3, if needed: the same groove at a raised lift (4.3 mm per degree of J2 per
+200 mm; lift 200 breaks the −0.5 m flange bound, 100 is inside) — not built, the preflight still requires lift 0.
+
+Verified offline: `check_plate_calib.py` 108 → **121** (the builder and its refusals; a right arm reads the four
+extras within 0.4 mm and the pose is the calibration's; zeros off by −0.34 / −0.53 read `x_ew2` −16 mm with the URDF
+and all four within 0.4 mm with the true offsets; the waveform probe unchanged, `backward=False`),
+`check_plate_calib_rig.py` 99 → **105** (fake bridge: dry run lists the steps within bounds, an unreachable extra
+refused before the GOTO, the full run with bounds / clearance / arm home), the linear landmark model used for the
+predictions reproduces the real URDF → September re-solves to 0.3 mm and the simulator to 0.2 mm, pyflakes clean.
+**Not run on the robot.** No node restart (plugins reload the modules). Next: `EXTRA` at tag 104, about 20–25 min,
+then `modelcheck`; O-22's decision (offsets into calibration and planner, or not) is proposed to wait for it. The
+x = −300 crossing is the furthest the arm has been asked to reach here (flange 1.09–1.13 m; track record 1.10).
+Not committed.
+
+### 2026-12-14 (afternoon) — Home via pose as a workspace rule; KTL item 1 rewritten for the TCP method, points taught from the live pose — nothing driven
+
+User's answers to the morning's open items (`05` D-12, D-13): hand_cam, not
+front_cam; per point 5 photos from 105 + 5 from 106 (the words were "105
+에서 5장, 106에서 10장을 합친 5장 … 총 20장" — read as 5 + 5 = 10 per
+point — confirmed by the user the same afternoon, D-16, O-26 closed); P1 / P2 are poses the user jogs to and then names ("지금
+자세를 P1 지점으로 지정해줘"); world coordinates for now, per-stop joint
+angles as the fallback if the precision disappoints; tags 25 / 26 of 60 mm
+for the time being; and a workspace-wide rule: never straight between the
+folded home and a working pose, always through the old right-angle home.
+
+**Via pose** — standing text in *Startup must not move the arm*. In
+`ArmController` (`_leave_home_via`, `_via_for_joint_target`, `move_to_home`
+returning True / False), config `arm_home.via_joints_rad / via_enabled /
+via_zone_deg`, `arm_node` `/arm/move_home` reports a refused MoveJ. Decided
+without asking: relative jogs and the standoff loop are exempt; the zone is
+10° per joint; a failed via move never falls through to a direct one.
+plate_calib_rig's own READY routing stays (now redundant, harmless).
+
+**Item 1** — `robot_ui/ktl_test.py` `run_tcp_repeatability`, `teach_point`,
+`tcp_repeat_stats`, `measure_hand_tag`; plugin `ktl_repeatability` rewritten
+(`DRY_RUN` True as shipped); `tools/ktl_teach_point.py`. Design points:
+- A taught point is the FLANGE pose in the world, obtained by inverting the
+  very transform a pose-mode scan uses (`transform_world_to_arm` with the
+  stop's `/robot_pose` and the lift), so the datum cancels. Two forms are
+  stored: the controller's reading, and the PHYSICAL pose (reading x the
+  joint offsets' effect D(q), reading's z kept) — the one to send with
+  `physical=True` so that arm_node's own xy-only correction returns the
+  taught reading at the taught stop. The run picks the form from
+  `/arm_node/apply_joint_offsets_cmd` (true on the robot). Why physical:
+  the 12-11 plate calibration showed the URDF alone puts the same plate
+  point up to ~10 mm apart from two stops, the offsets ~0.5 mm.
+- Per stop: home → (via, by arm_node) → 50 mm above P1 (MoveCart) → down
+  (MoveL) → measure → up → above P2 → down → measure → up → home. Value =
+  tag centre in the hand_cam frame, median of 15 frames, x 60 / 90 because
+  the hand_cam detector is configured for 90 mm tags (robot.yaml untouched —
+  the calibration uses it); one frame saved per shot under
+  `results/ktl_test/<session>/`.
+- Pooled deviation per point is the pass ingredient (user); each stop's own
+  deviation and the distance between the two stops' means are reported
+  beside it. Arm failure / out of bounds / Stop end the test with the arm
+  left in place; an unseen tag or a failed drive is an invalid value and the
+  visits go on (3 in a row stop it).
+
+Verified offline: `check_scan_progress.py` 265 → **285** (via rule: 21
+cases), new `robot_ui/tools/check_ktl_tcp_repeat.py` **33** (fake base with
+stop scatter, fake arm, a hand_cam model imaging a world-fixed tag: perfect
+pose report → 0.008 mm although the stops scatter 3 mm / 0.15°; 1 mm /
+0.05° of pose-report error → 2.5 mm; an arm 6 mm off at one stop → pooled
+3.0, per stop 0.01, between 6.0; 30 mm → FAIL; move order and the 50 mm
+descent; physical form round trip through `CommandCorrector`; refusals),
+`check_ktl_test.py` 64, `check_tip_tour` 20, `check_joint_offset_cmd` 37,
+`check_standoff_direct` 50, `check_standoff_seek` 23; pyflakes clean.
+`check_plate_calib_rig.py` did not finish inside 5 min here (another
+session is editing it; it fakes the bridge and does not touch this code).
+**Live, listening only:** `ktl_teach_point.py P1` against the running stack
+read all five topics — base on 105 (x 0.3995, y 1.7009, θ 89.84°), arm
+already jogged out (flange (−150, 850, −20) mm, tool down), hand_cam seeing
+tag 25 at (+20, +2) mm, range 144 mm — and STORED that pose; the user had
+not named it yet, so the file was deleted again. **Not run on the robot;
+`arm_node` (via rule) needs `sudo systemctl restart mobile-manipulator`** —
+until then the plugin's first arm move would leave the folded home
+directly. Noticed: `transform_world_to_arm` re-reads robot.yaml + the tf
+yaml on every call (0.3 s each); harmless at a few calls per stop.
+
+**P1 stored (16:17, D-14).** User: "P1에서의 tcp pose … -150 850 -20 -180 0 0 가 맞아" — the pose
+the 15:09 trial had read (arm-BASE frame, the flange; the user also asked which frame). By then the
+stack had been restarted and a GOTO 105 had homed the arm, so the entry was re-created with
+`teach_point` from the 15:09:44 reading kept in the session (tcp, joints, that moment's live
+`/robot_pose` (0.39947, 1.70090, 89.836°), tag 25 at (+20, +2) mm / 144 mm), `taught` = that time,
+`restored` = now. World: flange (−0.753, −0.248, 0.632) m, tool straight down. Target at today's
+second 105 arrival: (−152.6, 848.1) mm reading form — the 2 mm / 0.1° stop difference showing.
+**P2 stored 16:19:38 (D-15)** with `ktl_teach_point.py P2`, live: stop 105, flange (−450, 850, −20) mm /
+(180, 0, 0)°, tag 26 at (−16, +1) mm / 141 mm; world (−0.756, +0.052, 0.632) m, 300.0 mm from P1 along
+the lane. Arm targets at the design stops: 105 → P1 (−149, 851), P2 (−449, 853); 106 → P1 (+251, 846),
+P2 (−49, 848) mm, reach 0.85–0.96 m. `config/ktl_tcp_points.yaml` is untracked. Photo count confirmed (5 + 5, D-16). The user's dry run
+(16:22) listed all four targets in bounds (reach 0.86–0.97 m) and read tag 26 where it was taught; three
+real starts were then REFUSED because the arm still stood at P2. On the user's word (D-17)
+`run_tcp_repeatability` now brings the arm home itself (`_tcp_home_first`: straight up to the travel
+height when below it, then `/arm/move_home`; a failed lift or home ends the run before any drive; the dry
+run moves nothing). `check_ktl_tcp_repeat.py` 33 → 36 (its two "plugin as shipped" checks fail while the
+plugin file sits at the user's `DRY_RUN = False` — set it back before committing). No restart needed
+(the plugin reloads `ktl_test`).
+
+**First run on the robot (user, 16:30–16:43, `ktl_test/20261214_163058_tcp_repeatability`): PASS, mean of
+the two points' deviations 1.10 mm** (P1 1.00 / max 2.35, P2 1.20 / max 3.25; 10 visits, 20 values, none
+invalid, ~12 min). The arm is not the source of the scatter (commanded − read-back pose identical to
+0.01 mm over 20 landings); stop 105 scatters 3–4x stop 106 along the camera x (sd 1.6–2.4 vs 0.5 mm), P1
+and P2 moving together there (r 0.99) while the reported pose moved only ±0.6 mm / ±0.03° — 105 is the
+reverse-arrival + re-seat stop, 106 the forward one; cause not established. The via rule ran at every
+visit (`move_cart: arm is in the folded home — via pose first`, `Home: via pose first`). Two starts
+before it had ended `task_executor did not start goto_105 within 20s`: the base already stood on 105, the
+GOTO finished in 60 ms between two 0.2 s polls. Fixed in `tip_check._wait_task(finished=)` / `_goto`: the
+executor's completion note counts when mobile_node's `seq` has advanced since the command (the note alone
+does not — the latched state is republished with a fresh stamp on battery changes). `check_ktl_test.py`
+64 → 67, `check_tip_tour.py` 20; the "as shipped" checks fail while the plugin sits at `DRY_RUN = False`.
+Record: `docs/ktl_mobilerobot_test/03_readiness_kr.md` §7.
+⚠️ Found afterwards (user asked what three folders under `results/ktl_test/` were): two of them
+(`…_162919_…`, `…_164625_…`, six 4x4 px black PNGs each) were written by `check_ktl_tcp_repeat.py` — its
+last section runs the plugin FILE, which was at `DRY_RUN = False`, and the plugin reloads `ktl_test`, so
+the frame root fell back to the real `paths.RESULTS_DIR` (records were already in the temp dir). Both
+deleted; `check_ktl_test.py` now points `paths.RESULTS_DIR` at its temp dir before `ktl_test` is imported
+and the TCP check asserts it (37 / 67, 0 failed with the plugin back at `DRY_RUN = True`). The fake robot
+moved nothing real.
+
+**Report for the examiner (user: something that takes the images, computes the deviation and shows it):**
+`src/robot_ui/tools/ktl_tcp_report.py [folder | photos…]` (default: the newest run under
+`results/ktl_test`). It does not read the test's numbers: every saved frame (the driver's RAW hand_cam
+image) is undistorted with `intrinsics_override.hand_cam`, tag36h11 detected with dt_apriltags, the centre
+placed in mm from the 60 mm side; deviation = mean distance from the point's mean centre, result = mean of
+the points. Writes ONE self-contained `report.html` (Korean; verdict tiles, per-point table, scatter per
+point against the 10 mm circle + a zoom, every photo with the detected tag drawn, per-photo table with the
+logged value beside it; inline SVG, photos as base64 JPEG, ~1 MB, no network) and `report_values.csv`
+beside the photos. On today's run: 1.102 mm (logged 1.10), per-photo difference from the logged 15-frame
+medians mean 0.018 / max 0.027 mm, 20 / 20 measured. Looked at in headless Chrome. No offline check
+script for it (verified against the real run only). Procedure: `06` §1.4.
+
+**Then (user: the same for the localization error — a result file after the script runs and a run script
+to look at it in a browser):** the report code moved into `robot_ui/ktl_report.py` (`tcp_report`,
+`loc_report`, `write_index`, shared CSS / scatter / bars), the tools are thin CLIs
+(`ktl_tcp_report.py`, new `ktl_loc_report.py`). `run_localization` now saves ONE raw front_cam frame per
+valid stop (`results/ktl_test/<session>/t<order>_tag<commanded>.png`, `image` column in runs.csv) and
+`camera.yaml` beside them (`ktl_report.front_cam_model`: the driver's CameraInfo K / D — not on disk
+otherwise — plus robot.yaml's ground-plane fit, tag family, decimation), so a report needs no stack.
+`loc_report` repeats robot_camera_node's path on each photo (detect → `GroundPlane.correct` → floor
+offset from the nadir; nearest tag = the recognised one) — **checked live, listening only: on six frames
+with equal stamps the report's value equals the node's published pose_x / pose_y to 0.0000 mm.** Page:
+verdict tiles (mean distance, limit, ids matched), bar per tag with the limit line, scatter around the
+crosshair + zoom, each photo as the LEVEL view with crosshair, the 10 mm circle and the detected tag.
+**Both runs write their report themselves when they end** (`_auto_report`, never fails the test;
+`LocalizeSettings(save_images, report)`), and `robot_ui_web_node` serves `results/ktl_test/` read-only as
+**`/ktl/`** (index.html lists the reports; traversal refused — tested on a throwaway local server). No item
+2 run exists yet, so its report has only been seen on the live probe frames. `check_ktl_test.py` 70,
+`check_ktl_tcp_repeat.py` 37, `check_web_ui.py` 186. **`robot_ui_web_node` restart needed for `/ktl/`**
+(`sudo systemctl restart mobile-manipulator`); the plugins need none. Procedure: `06` §1.4, §2.1; D-18.
+
+**Item 2 run on the robot for the first time (user, 17:57–18:02, after a stack restart;
+`ktl_test/20261214_175722_localization`): PASS — mean distance 2.82 mm (max 6.1), recognised = commanded
+10 / 10.** Tags were the user's 102 … 111 (ten neighbours of one zone B lane, forward arrivals only — no
+lane change, no reverse arrival). The error is almost all lateral (y −6.1 … +3.7 mm; fore-aft −1.7 … 0).
+The run wrote its report by itself (first time seen): re-measured from the ten photos 2.820 mm,
+per-tag difference from the logged 15-frame medians ≤ 0.06 mm; `/ktl/` and the report answer 200 on the
+live web node. Record: `03` §8.
+
+**Item 3 the same way (user: print the drive log after the script so the examiner can check it, and a
+speed graph in the browser to show 1 m/s was reached; D-19).** `ktl_report.speed_report(log_csv)`: no
+photo — the run's time series (`ktl_test/speed/<ts>_v<speed>.csv`, 20 ms, written by mobile_node) →
+`results/ktl_test/<ts>_v<speed>_speed/report.html`: tiles (measured peak, goal 1 m/s, unbroken time at
+or above it, 달성 / 미달 = measured peak >= goal), ONE-axis line chart of measured vs commanded speed
+with the goal line, the at-or-above interval shaded, phase boundaries and a crosshair tooltip, the run
+summary (from its `speed_runs.csv` row), the drive log at 0.1 s and a copy of the full series
+(`drive_log.csv`). `run_speed` now ends by printing the drive log into the script log (every 0.5 s,
+`*` on rows at or above 1 m/s, then `1 m/s REACHED / NOT reached`) and writing that report
+(`_auto_report(kind='speed')`, `SPEED_GOAL_MPS` 1.0). CLI `ktl_speed_report.py [run | --all]`. Made for
+the two 1.0 m/s runs of 12-10 (peaks 1.073 / 1.065 m/s, 0.42 / 1.36 s at or above 1 m/s — the numbers
+of `speed_runs.csv`); both answer 200 under `/ktl/` on the live node. Not driven since. `check_ktl_test.py`
+73 (the drive log lines, the page, the stats; also made independent of the localization plugin's
+`DRY_RUN` and of two runs sharing one second), `check_ktl_tcp_repeat.py` 37. Procedure: `06` §3.5.
+
+**Driven by the user at 18:51 (1.0 m/s, 1 s hold, free straight 7.5 m): measured peak 1.065 m/s, at or
+above 1 m/s for 1.32 s, held-second speed 1.010–1.065 (mean 1.045, command 1.044), 4.676 m, lateral
+3.3 mm, clean** — the 12-10 run again. The drive log (18 lines, three starred) and the report came out by
+themselves; the report answers 200 on the live node. Six refusals before it (free straight not entered
+x4; 7.0 m -> budget 5.0 < the 5.3 m needed x2). Record: `03` §9.
+
+**User: "이대로 KTL 공인시험을 진행" (D-20) — the folder tidied to the final state and a proposal mail
+written.** README rewritten (status, the three methods with the self-test values, where code / records /
+reports live, next steps); `01` / `02` / `06` brought in line (item 3: 1 s hold, ladder without 0.85,
+7.3 m of free straight; item 2 saves a photo; measured durations 12 min / 5 min; `02` new §6 "결과 문서");
+`03` §1 is now the self-test summary (1.10 mm / 2.82 mm, 10 of 10 / 1.065 m/s) and §2–5 are marked as the
+pre-test estimates; `04` gained V-10 (repeat items 1, 2 — one run each) and V-11 (stop 105 scatters 3–4x
+stop 106). New **`07_ktl_proposal_mail_kr.md`**: subject + body + an attachment for the KTL examiner —
+the three methods (procedure, formula, pass rule, duration), what each item does and does not measure
+(item 2: not the map's coordinates), the fact that every value comes from the robot's own sensors with
+what is offered against that (raw photos / drive log, the re-computed report, ruler and tape checks), the
+self-test values, and five questions (is the method accepted and which kind of report, external
+instrument if not, on-site test, item wording, schedule / cost). Bracketed placeholders for names, site,
+dates. Docs only.
+
+### 2026-12-14 — KTL item 1 redefined by the user: TCP repeatability after transfer, measured by hand_cam (docs only, script NOT yet changed)
+
+User: two tags back and forth only measures the mobile base; the item must
+give the manipulator TCP's repeat position error. New method (`05` D-11,
+replaces D-03): arrive at 106, send the TCP to two plate points P1, P2 and
+photograph with hand_cam at each; drive to 105, send it to the same P1, P2
+and photograph; 10 rounds; the position deviation of the P1 photos and of
+the P2 photos, their mean <= 10 mm. A fixed tag laid by the user in the
+view at each point is the reference (its centre in the image). Recorded in
+`docs/ktl_mobilerobot_test/` (02 section 2 rewritten, 04 O-21 … O-25 + V-09,
+05 D-11, README / 01 / 03 / 06 brought in line). No code changed:
+**`ktl_repeatability` still runs the old front_cam round trip**, said so in
+02 / 06 / README.
+
+My readings, each an open item for the user: the user's words were "a tag
+in front_cam's field of view" — read as hand_cam's (front_cam looks at the
+floor ahead of the chassis and cannot see the plate; O-21); the 105 and 106
+photos of a point are POOLED (20 per point), which puts the stop-dependent
+constant error into the value beside the scatter — per-stop values and the
+distance between the two stops' means reported beside it (O-23); the TCP is
+sent by WORLD coordinates through the arrival `/robot_pose` (pose mode /
+tip tour path), not by per-stop joint angles (O-25); "deviation" keeps the
+D-07 definition (distance from the mean position). Still the user's to
+give: P1 / P2 and the arm pose (O-22), the tag size (hand_cam's detector is
+set for 90 mm; O-24). Nearest existing data: the 2026-09-28 tip tours sent
+the tip to ONE plate point (cross tag 1) from 105 and 106 — four landings
+(tours 18:50 and 20:18), mean deviation 2.1 mm, max 2.9 by the new formula
+(Basler, not hand_cam; before the 12-10 home-pose change), so a margin is
+expected but not measured. To check when the script is written: the folded
+home's direct path to the plate side is unverified (plate_calib goes via
+the READY joints), and whatever stands on the plate.
 
 ### 2026-12-11 — Plate calibration: the groove edges DO carry a machined chamfer (user, measured ~1.9–2 mm); `RAMP_DEEP` 2.5 → 3.0
 
