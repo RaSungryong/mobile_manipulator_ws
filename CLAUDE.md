@@ -2371,6 +2371,30 @@ Record the *reasoning* and what was *verified*, not a file diff — the diff is 
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
 
+### 2026-12-15 (evening) — Plate manual calibration vs the cross-tag map calibration: comparison written up (docs only)
+
+User asked why the plate measurement is the better way to get the arm base pose than the existing
+cross-tag map calibration. Answer recorded in `docs/discussions/plate_manual_calibration/01_background_kr.md`
+("기존 방식과 비교") with the numbers from the earlier entries: the map calibration measures the FLOOR TAG
+and derives the arm base through constants (camera lever, `T_ab2mb`, hand-eye, FK at a non-scan pose),
+has no usable z (sd 10 mm), no roll / pitch, no reach-dependent sag, and its yaw differs from the direct
+measurement by 0.26–0.61°; the plate measurement reads the arm base at scan-like poses against machined
+geometry. Also written there: what is not yet proven (arm-model dependence O-22, no independent check,
+3 of 26 tags) and that the two are not substitutes — map.yaml for driving still comes from the cross
+tags. No code.
+
+**Then decided by the user (plate D-35, tag layout D-13): both calibrations stay, with separate
+roles.** The user first suggested the cross-tag map calibration could be dropped (driving works on
+design positions — agreed: the whole map before 2026-09-22 and plate 2 today), then kept it because
+POSE control needs it: everything that turns a world coordinate into an arm target through
+`/robot_pose` (pose-mode scans, KTL item 1's P1 / P2, tip tours) reads map.yaml's tag x, y, yaw. So:
+hand_cam map calibration → map.yaml (pose control), plate manual calibration → arm base pose per stop
+(joint path regeneration). After the tag re-lay both are run; `tag_layout_revision/07_apply_plan_kr.md`
+A3 (new cross-tag pairing in `generate_calibration_artifacts.py`) is now required work and E.1 lists
+both. **Order, confirmed by the user the same evening (tag layout D-14, plate D-36): map calibration
+first (cross tags must be on the plate), then the cross tags come off (D-25) and the plate calibration
+runs with no mould**; it also gets a better starting estimate from the calibrated map.
+
 ### 2026-12-15 — robot_ui plugins: four unused scripts deleted by the user; mentions brought in line
 
 User asked what each script in `src/robot_ui/plugins/` is for, then deleted
