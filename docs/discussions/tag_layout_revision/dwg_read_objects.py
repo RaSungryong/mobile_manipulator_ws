@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Minimal AC1032 object reader (own code): LINE, LWPOLYLINE, CIRCLE, ARC, TEXT, MTEXT,
-INSERT, DIMENSION, POLYLINE/VERTEX, BLOCK_HEADER, LAYER. Read-only; output JSON."""
+INSERT, DIMENSION, POLYLINE/VERTEX, SPLINE, POINT, BLOCK_HEADER, LAYER. Read-only; output JSON."""
 import struct, sys, json, math, collections
 from dwg_read_sections import read_sections
 
@@ -117,7 +117,7 @@ def parse(path):
             c = b.BB()
             typ = b.RC() if c == 0 else b.RC() + 0x1F0 if c == 1 else b.RS()
             stats[typ] += 1
-            if typ not in ENT and typ not in (49, 51): continue
+            if typ not in ENT and typ not in (49, 51, 57): continue
             # string stream
             sb = None
             sp = base + bitsize - 1
@@ -133,10 +133,25 @@ def parse(path):
                 if n == 0: break
                 b.H(); b.raw(n)
             rec = {'h': h, 't': ENT.get(typ, typ)}
-            if typ in (49, 51):
+            if typ in (49, 51, 57):
                 nreact = b.BL(); xmiss = b.B(); b.B()
                 rec['name'] = sb.TU() if sb else ''
-                rec['t'] = 'BLOCK_HEADER' if typ == 49 else 'LAYER'
+                rec['t'] = {49: 'BLOCK_HEADER', 51: 'LAYER', 57: 'LTYPE'}[typ]
+                if typ == 51:
+                    try:                      # xref index, flags, CMC colour
+                        b.BS(); rec['flags'] = b.BS()        # R2007+: xref index only, then flags
+                        b.BS(); rgb = b.BL(); b.RC()
+                        kind = (rgb >> 24) & 0xFF
+                        if kind == 0xC3: rec['aci'] = rgb & 0xFF
+                        elif kind == 0xC2: rec['rgb'] = rgb & 0xFFFFFF
+                    except Exception:
+                        errs['layer colour'] += 1
+                    hs = []                   # trailing handles; the linetype is among them
+                    try:
+                        for _ in range(8 + (nreact or 0)): hs.append(absref(*hb.H(), h))
+                    except Exception:
+                        pass
+                    rec['handles'] = hs
                 out.append(rec); continue
             if b.B():
                 n = b.BLL(); b.raw(n)
@@ -144,7 +159,7 @@ def parse(path):
             cr = b.BS(); cflag = cr >> 8; rec['color'] = cr & 0x1FF
             if cflag & 0x80: rec['rgb'] = b.BL() & 0xFFFFFF
             if cflag & 0x20: b.BL()
-            b.BD(); ltf = b.BB(); psf = b.BB(); mf = b.BB(); b.RC()
+            rec['lts'] = b.BD(); ltf = b.BB(); psf = b.BB(); mf = b.BB(); b.RC()
             vs = (b.B(), b.B(), b.B()); rec['invis'] = b.BS(); b.RC()
             rec['mode'] = entmode
             # handles
@@ -154,7 +169,8 @@ def parse(path):
                 if not xmiss: hb.H()
                 if cflag & 0x40: hb.H()
                 rec['layer'] = absref(*hb.H(), h)
-                if ltf == 3: hb.H()
+                if ltf == 3: rec['ltype'] = absref(*hb.H(), h)
+                elif ltf: rec['ltflag'] = ltf            # 1 = ByBlock, 2 = Continuous
                 if mf == 3: hb.H()
                 if psf == 3: hb.H()
                 for v in vs:
@@ -187,15 +203,21 @@ def parse(path):
                 df = b.RC()
                 if not df & 1: b.RD()
                 ins = b.RD2()
-                if not df & 2: b.DD(ins[0]); b.DD(ins[1])
+                if not df & 2: rec['al'] = (b.DD(ins[0]), b.DD(ins[1]))
                 b.BE(); b.BT()
                 if not df & 4: b.RD()
                 rot = 0.0 if df & 8 else b.RD()
                 hgt = b.RD()
+                wf = 1.0 if df & 0x10 else b.RD()
                 rec['ins'] = ins; rec['rot'] = rot; rec['hgt'] = hgt; rec['text'] = sb.TU() if sb else ''
+                rec['wf'] = wf
+                if not df & 0x20: b.BS()
+                rec['ha'] = 0 if df & 0x40 else b.BS()
+                rec['va'] = 0 if df & 0x80 else b.BS()
             elif typ == 44:
-                ins = b.BD3(); b.BD3(); xd = b.BD3(); b.BD(); b.BD(); hgt = b.BD()
+                ins = b.BD3(); b.BD3(); xd = b.BD3(); rw = b.BD(); b.BD(); hgt = b.BD()
                 rec['ins'] = ins[:2]; rec['hgt'] = hgt; rec['xdir'] = xd[:2]; rec['text'] = sb.TU() if sb else ''
+                rec['att'] = b.BS(); b.BS(); rec['ext'] = (b.BD(), b.BD()); rec['rw'] = rw
             elif typ == 7:
                 ins = b.BD3(); df = b.BB()
                 if df == 0:
@@ -220,12 +242,38 @@ def parse(path):
                     p13 = b.BD3(); p14 = b.BD3(); p10 = b.BD3(); b.BD()
                     rec.update(p13=p13[:2], p14=p14[:2], p10=p10[:2])
                     if typ == 21: rec['dimrot'] = b.BD()
+                try:
+                    hb.H(); rec['block'] = absref(*hb.H(), h)       # dimstyle, anonymous block
+                except Exception:
+                    errs['dim block'] += 1
             elif typ == 10:
                 fl = b.RC(); pt = b.BD3(); sw = b.BD()
                 if sw >= 0: b.BD()
                 rec['pt'] = pt[:2]; rec['bulge'] = b.BD()
             elif typ == 15:
                 rec['flag'] = b.BS()
+            elif typ == 27:
+                rec['pt'] = b.BD3()[:2]
+            elif typ == 36:
+                scen = b.BL(); sfl = b.BL(); kp = b.BL()        # R2013+: scenario, splineflags, knotparam
+                if sfl & 1: scen = 2
+                if kp == 15: scen = 1
+                rec['deg'] = b.BL()
+                nk = nc = nf = 0; wt = 0
+                if scen & 1:
+                    rec['rational'] = b.B(); rec['closed'] = b.B(); rec['periodic'] = b.B()
+                    b.BD(); b.BD(); nk = b.BL(); nc = b.BL(); wt = b.B()
+                else:
+                    b.BD(); b.BD3(); b.BD3(); nf = b.BL()
+                if max(nk, nc, nf) > 5000: raise ValueError('spline counts')
+                rec['knots'] = [b.BD() for _ in range(nk)]
+                ctrl = []; w = []
+                for _ in range(nc):
+                    ctrl.append(b.BD3()[:2])
+                    if wt: w.append(b.BD())
+                rec['ctrl'] = ctrl
+                if w: rec['w'] = w
+                rec['fit'] = [b.BD3()[:2] for _ in range(nf)]
             elif typ == 4:
                 rec['name'] = sb.TU() if sb else ''
             out.append(rec)

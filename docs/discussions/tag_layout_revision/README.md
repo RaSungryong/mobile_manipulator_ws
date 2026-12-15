@@ -41,7 +41,7 @@
 | [07_map_new_layout_draft.yaml](07_map_new_layout_draft.yaml) | map.yaml 형식 초안 (아무것도 읽지 않는다) |
 | `08_layout_*.png` | 위 그림 세 장 (`make_layout_figures.py` 가 07, 08 을 함께 만든다) |
 | `05_drawing_sheet*.png`, `05_seam_photos.jpg` | 도면 두 장과 이음선 사진 |
-| `dwg_read_sections.py`, `dwg_read_objects.py` | DWG 를 읽은 스크립트 |
+| `dwg_read_sections.py`, `dwg_read_objects.py` | DWG 를 읽은 스크립트. 다시 만든 도면(DXF, PDF)은 `docs/drive_area_drawing/` |
 
 ## 다음 할 일
 

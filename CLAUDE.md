@@ -2468,6 +2468,14 @@ No map, code or tag was touched.
   Draft map, table and the three figures regenerated: 55 tags, 108 edges. Noted for the first drive (V-08):
   corridor hops run without predictive steering (`predictive_centering.disabled_tag_ranges: [[400, 499]]`), and
   no hop over 0.8 m is on record. O-16 is now tag 501 alone (402 / 405 go away).
+- **The DWG re-made in other formats and deleted (user: "dwg 말고 다른 파일로 … dwg 파일은 지워도 돼"):**
+  `docs/drive_area_drawing/` — DXF R12 (cp949), a three-page vector PDF, three sheet PNGs, the parsed
+  entities (`drive_area_entities.json.gz`) and `make_drawing.py`. The reader gained SPLINE (all 1170 cubic,
+  knots = ctrl + 4), POINT, text alignment, layer colours and line types. Everything in model space is carried
+  over (5208 lines, 2280 arcs, 1080 splines as polylines within 0.02 mm, 74 texts, 39 dimensions with their
+  blocks); not carried: unused block definitions, layouts, fonts, dimension styles, LTSCALE (assumed 30).
+  Counts match; the DXF opens in LibreOffice Draw with geometry, dimensions and the Korean note; NOT opened
+  in AutoCAD. The original stays in git (added in `43ab233`).
 
 ### 2026-12-14 — Plate calibration analysis continued on the robot PC: the existing data cannot choose the arm model; a "model check" run (extra groove crossings) built, not yet run
 
