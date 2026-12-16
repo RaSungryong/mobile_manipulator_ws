@@ -16,6 +16,12 @@ tag).** The offline half is written and checked (`apriltag_nav/plate_calib/`,
 and every on-robot check are open. Start from
 `docs/discussions/plate_manual_calibration/HANDOVER.md`.
 
+**Not yet on the robot (2026-12-16): the FINAL-TAG align band.** The align that
+leaves the base at a command's last tag (work tags 100-199) uses 0.1 deg instead
+of 0.2 (`robot.yaml final_align`, `tools/check_final_align.py` 20). Needs a pull
+on the robot PC and a `mobile_node` restart; watch the passes / time at the last
+tag and `align_final_band_missed` in the arrival records.
+
 ---
 
 ## 0. The robot as it stands (2026-10-06)

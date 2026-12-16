@@ -192,6 +192,20 @@ class MobileController:
         # ... and at the END of a command whose last hop arrived in reverse
         # (user rule 2026-09-09): the arm works only at the FWD-column pose.
         self.reseat_at_command_end = bool(self.cfg['robot'].get('reseat_at_command_end', True))
+        # FINAL-TAG align band (user decision 2026-12-16): the arm works at
+        # the command's LAST tag, and a yaw error there is a tip error along
+        # the lane (1.7 mm per 0.1 deg at 1 m of reach). The align of that
+        # tag — the one that leaves the base where the arm work happens —
+        # uses a tighter band; every other align (first hop, intermediate
+        # tags, a reverse arrival that is about to be re-seated) keeps
+        # align_threshold_deg. See robot.yaml `final_align`.
+        fa = self.cfg['robot'].get('final_align') or {}
+        self.final_align_enabled = bool(fa.get('enabled', False))
+        self.final_align_band_deg = float(fa.get('threshold_deg', 0.1))
+        self.final_align_max_passes = int(fa.get('max_passes', 5))
+        self.final_align_tag_ranges = [
+            (int(a), int(b)) for a, b in (fa.get('tag_ranges') or [])]
+        self._final_align_tag = None     # set by move_to_tag for its target
         # Before EVERY pivot the start tag must sit exactly on the FWD
         # column (user rule 2026-10-06: the tag to turn on comes to the
         # designated image position first, then the turn). A pivot turns
@@ -1383,6 +1397,29 @@ class MobileController:
         best_id = min(self.detected_tags, key=lambda k: math.hypot(self.detected_tags[k]['x'], self.detected_tags[k]['y']))
         return best_id
 
+    def _final_align_applies(self, tag_id):
+        """The command's last tag gets the tight align band (final_align)."""
+        if not self.final_align_enabled or tag_id is None:
+            return False
+        if self.final_align_band_deg >= float(
+                self.cfg['robot'].get('align_threshold_deg', 0.5)):
+            return False
+        if not self.final_align_tag_ranges:
+            return True
+        return any(a <= int(tag_id) <= b for a, b in self.final_align_tag_ranges)
+
+    def _align_band(self, tag_id):
+        """(band_deg, is_final) for an align on `tag_id` starting now. The
+        tight band is used only for the command's last tag, and only for the
+        align that leaves the base where it will stay: a tag still resting
+        on the REV column is about to be re-seated and aligned again."""
+        normal = float(self.cfg['robot'].get('align_threshold_deg', 0.5))
+        if tag_id is None or tag_id != self._final_align_tag:
+            return normal, False
+        if self.reseat_at_command_end and self._reseat_needed(tag_id):
+            return normal, False
+        return self.final_align_band_deg, True
+
     def align_to_tag(self, tag_id):
         """Square up to the tag (yaw only). Dispatches on robot.align_mode:
         'continuous' (default: the P loop with a delay lead, settle and
@@ -1611,7 +1648,7 @@ class MobileController:
         rospy.loginfo(f"Aligning to tag {tag_id} (pulse mode)...")
         rate = rospy.Rate(10)
         cfg = self.cfg['robot']
-        band = float(cfg.get('align_threshold_deg', 0.5))
+        band, _final = self._align_band(tag_id)
         timeout = float(cfg.get('align_timeout_s', 20.0))
         settle_s = self.stop_latency_s + float(cfg.get('align_settle_s', 0.3))
         max_pulses = max(1, int(cfg.get('align_max_pulses', 5)))
@@ -1734,7 +1771,10 @@ class MobileController:
         rate = rospy.Rate(10)
 
         align_gain = self.cfg['robot'].get('align_gain', 0.8)
-        align_threshold = self.cfg['robot'].get('align_threshold_deg', 0.5)
+        normal_band = float(self.cfg['robot'].get('align_threshold_deg', 0.5))
+        # the command's last tag: tighter band, more passes (final_align)
+        align_threshold, final_band = (self._align_band(tag_id) if record
+                                       else (normal_band, False))
         align_timeout = float(self.cfg['robot'].get('align_timeout_s', 20.0))
         # Floor on |angular| so the P term cannot fall below a speed the base
         # executes (0.8 * 0.2 deg = 0.0028 rad/s would stall). Never above
@@ -1754,6 +1794,11 @@ class MobileController:
         settle_s = self.stop_latency_s + float(
             self.cfg['robot'].get('align_settle_s', 0.3))
         max_passes = max(1, int(self.cfg['robot'].get('align_max_passes', 3)))
+        if final_band:
+            max_passes = max(max_passes, self.final_align_max_passes)
+            rospy.loginfo(f"[Robot] align_to_tag({tag_id}): last tag of the command — "
+                          f"band {align_threshold} deg (normal {normal_band}), "
+                          f"up to {max_passes} passes")
         lead_target = align_threshold * float(
             self.cfg['robot'].get('align_lead_target_ratio', 0.25))
         passes = 0
@@ -1819,6 +1864,28 @@ class MobileController:
                         self._record_tag_offset(tag_id, tag, 'aligned',
                                                 yaw_error_deg=angle_deg,
                                                 extra={'align_passes': passes,
+                                                       'align_band_deg': align_threshold,
+                                                       'align_median_frames': tag.get('median_frames', 1)})
+                    return True
+                if passes >= max_passes and final_band and abs(angle_deg) < normal_band:
+                    # The tight band was not reached, but the base is at rest
+                    # inside the normal band: that is an aligned stop by the
+                    # rule every other tag uses. Recorded as a miss of the
+                    # final band, not as an accepted residual.
+                    if record:
+                        self._arrival_fore_m = float(tag.get('x', 0.0))
+                        self._last_tag_depth_m = float(tag.get('z', 0.0)) or None
+                        self._remember_aligned_view(tag_id, tag, angle_deg)
+                    rospy.logwarn(
+                        f"[Robot] align_to_tag({tag_id}): {angle_deg:+.2f} deg at rest after "
+                        f"{passes} passes — inside the normal band {normal_band} but not the "
+                        f"final band {align_threshold}; continuing")
+                    if record:
+                        self._record_tag_offset(tag_id, tag, 'aligned',
+                                                yaw_error_deg=angle_deg,
+                                                extra={'align_passes': passes,
+                                                       'align_band_deg': align_threshold,
+                                                       'align_final_band_missed': True,
                                                        'align_median_frames': tag.get('median_frames', 1)})
                     return True
                 if passes >= max_passes:
@@ -1851,6 +1918,7 @@ class MobileController:
                         self._record_tag_offset(tag_id, tag, 'aligned',
                                                 yaw_error_deg=angle_deg,
                                                 extra={'align_passes': passes,
+                                                       'align_band_deg': align_threshold,
                                                        'align_residual_accepted': True,
                                                        'align_resettled': again is not None,
                                                        'align_median_frames': tag.get('median_frames', 1)})
@@ -2495,7 +2563,17 @@ class MobileController:
         """
         Move robot to target tag using MapManager.find_path(),
         executing each step via go_to_next_tag().
+
+        The target is the tag the caller works at, so its align uses the
+        final band (`final_align`); the mark is dropped on every exit.
         """
+        self._final_align_tag = target_id if self._final_align_applies(target_id) else None
+        try:
+            return self._move_to_tag(target_id)
+        finally:
+            self._final_align_tag = None
+
+    def _move_to_tag(self, target_id):
 
         rospy.loginfo(f"[Robot] move_to_tag (path-based) → {target_id}")
 

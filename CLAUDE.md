@@ -858,6 +858,12 @@ are unchanged; `via_tag.enabled: false` restores the 2026-09-04 rule,
 `approach_speed: 0` + `pass_without_stop: false` the stops-only step.
 `tools/check_via_tags.py` (38); Work Log 2026-11-11 (two entries).
 
+⚠️ **FINAL-TAG align band since 2026-12-16 (`robot.yaml final_align`, NOT YET DRIVEN):** the align that leaves
+the base at a command's LAST tag (work tags 100-199) uses 0.1 deg and up to 5 passes; every other align keeps
+`align_threshold_deg` 0.2. Why: the yaw the align leaves is spread evenly over its band, and at the arm's reach it is
+the largest part of the tip's arrival error (1.7 mm per 0.1 deg at 1 m). `tools/check_final_align.py` (20); Work Log
+2026-12-16.
+
 ✅ **`align_to_tag()` is bounded since 2026-09-02** — `align_timeout_s`
 (20 s, `<= 0` disables) fails the hop with a logged reason (tag not visible /
 not converging). **Since 2026-09-04 it leads the stop by the rotation still pending
@@ -2370,6 +2376,45 @@ Newest first. **Append an entry for every session that changes this workspace.**
 Record the *reasoning* and what was *verified*, not a file diff — the diff is in
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
+
+
+### 2026-12-16 — Plate calibration: V-01 moved to the front of the robot-PC list; arrival offset vs joint paths recorded as O-27 (docs only)
+
+Lab PC (Python 3.12.3, no ROS), branch `real` fast-forwarded to `cc8e7fc`. `check_plate_calib.py` 156 ok here too
+(until now only run on the robot PC's 3.8). User decision D-38: the re-arrival test V-01 comes first on the robot,
+before V-09 / V-10. User's concern, recorded as O-27 with Claude's review and the questions asked (answers pending):
+the planner delivers collision-checked JOINT paths, so the base's arrival error (±2 mm, ±0.2°) cannot simply be added
+to them; the user's two ideas are a check-free joint re-solve for small offsets and three pre-made paths per stop for
+x −2 / 0 / +2 mm. Files: `docs/discussions/plate_manual_calibration/` HANDOVER 0-5, 02 (D-38), 04 (O-27, V-01), README.
+No code or config changed.
+
+Same day: the user's answers (x = toward the plate; tip xy 2 mm, absolute and repeat; planner clearance ~3 mm; ~1.5 h for
+one mould = 4 stops x 3 path sets; 16 mm is the surface-to-TCP distance, not a point pitch) and an analysis of the
+arrival records, `docs/discussions/plate_manual_calibration/nav_arrival_deviation.py`: 244 at-rest arrivals at work
+tags since 2026-09-29, deviation from the same tag's mean — arm base toward the plate sd 1.17 mm (p95 2.7), along the
+lane 0.52 mm, yaw 0.11 deg (spread evenly over the +-0.2 deg align band), so at 1 m of reach the tip's ALONG-lane
+deviation (yaw) is the largest term, sd 2.1 mm. Recorded in 05 "도착 편차" and O-27. The user's proposal to narrow the
+align band to 0.1 deg: Claude's opinion recorded (worth trying, last tag only, measure passes / time on the robot with
+V-01); `align_threshold_deg` NOT changed.
+
+**Then a code change (user decision D-39: "마지막 태그에서만 0.1°, 지나가는 태그는 0.2° 그대로"): the FINAL-TAG align band.**
+`robot.yaml final_align` (enabled, threshold_deg 0.1, max_passes 5, tag_ranges [[100, 199]]); `MobileController.move_to_tag`
+marks its target (`_final_align_tag`, dropped on every exit) and `_align_band(tag)` gives the tight band to the align that
+leaves the base there — not to the first-hop align, intermediate tags, aim pivots (`record=False`), or a reverse arrival
+still on the REV column (it is re-seated and aligned again; that second align is the tight one). Out of passes but inside
+the normal band = accepted, record `align_final_band_missed`; every aligned record carries `align_band_deg`.
+`enabled: false` = the one-band behaviour. Verified offline only: new `tools/check_final_align.py` **20** (bands per align
+on forward / reverse / via lanes, tag_ranges, the miss fallback, mark dropped on failure; on a plant that executes 60 % of
+a turn command — which reproduces the records' yaw sd 0.11 deg with one band — the last-tag yaw sd goes 0.113 -> 0.049 deg
+for +0.5 pass and +0.7 s), `check_nav_sequencing` 20, `check_via_tags` 38, `check_robot_pose_heading` 20,
+`check_front_cam_guard` 31, `check_robot_pose_live` 30, `check_calibrated_tag_z_yaw` 42, `check_charging_manager` 37,
+pyflakes clean. The check's corner noise is 0.05 px (0.015 deg per frame, the robot's measured at-rest repeatability);
+at check_via_tags' 0.3 px the measurement noise itself is 0.09 deg and a 0.1 deg band cannot be certified. **Not driven:
+pull on the robot PC + `mobile_node` restart.** Not covered by the plant: stiction (a base that does not move at
+`align_min_angular_speed` times out the align at ANY band, pre-existing).
+Also D-40 (direction for O-27: tighter yaw + the planner's x candidates + a joint re-solve of the remainder, to be built
+after V-01) and a timing of that re-solve on the lab PC: ~1 ms per row, 2.9 s for the largest stop (2891 rows), joint
+change median 0.2-0.3 deg for a 2 mm / 1 mm / 0.15 deg base shift (05 of the discussion folder).
 
 ### 2026-12-15 (night) — Plate calibration: arm model fixed to URDF + the September joint offsets (user), applied to the solve; tags 104–106 re-solved from raw — nothing run on the robot
 

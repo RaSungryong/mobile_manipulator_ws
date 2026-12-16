@@ -555,6 +555,27 @@ robot:
   # 0.5, not converging. 0.2 deg is ~1.9 mm of lens travel over the 0.55 m
   # camera offset. Watch align duration and the 20 s timeout after this.
   align_threshold_deg: 0.2  # Alignment complete when angle < this (degrees)
+  # FINAL-TAG align band (user decision 2026-12-16; NOT yet driven). The arm
+  # works at the LAST tag of a command, and a yaw error there moves the tip
+  # ALONG the lane: 1.7 mm per 0.1 deg at 1 m of reach. The arrival records
+  # since 2026-09-29 (244 at work tags) show the yaw left by the align spread
+  # evenly over the +-0.2 band (41 % inside 0.1), which is the largest term
+  # of the tip's arrival error at long reach (sd 2.1 mm at 1 m). So the align
+  # that leaves the base at the command's last tag uses `threshold_deg`
+  # instead of align_threshold_deg, with up to `max_passes` passes; every
+  # other align (first hop, intermediate tags, a reverse arrival about to be
+  # re-seated, aim pivots) is unchanged. Only tags inside `tag_ranges`
+  # (work tags; [] = every tag). When the tight band is not reached in
+  # max_passes but the base rests inside align_threshold_deg, the stop is
+  # accepted and the record carries align_final_band_missed. Records carry
+  # align_band_deg. `enabled: false` = the one-band behaviour, bit for bit.
+  # Watch on the robot: passes and time at the last tag, and how many
+  # records say align_final_band_missed (the base under-executes small turns).
+  final_align:
+    enabled: true
+    threshold_deg: 0.1
+    max_passes: 5
+    tag_ranges: [[100, 199]]
   # Floor on the commanded |angular| during align (rad/s). The P term alone
   # gives 0.8 * 0.2 deg = 0.0028 rad/s near the new threshold, which the
   # skid base may not execute at all; the base was OBSERVED still turning at
