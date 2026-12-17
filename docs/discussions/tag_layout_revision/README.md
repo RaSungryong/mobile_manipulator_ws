@@ -39,6 +39,7 @@
 | [07_apply_plan_kr.md](07_apply_plan_kr.md) | **적용 계획**: 순서, 고칠 파일, 옛 번호 자료 처리, 확인 목록 |
 | [07_new_layout_tags.csv](07_new_layout_tags.csv) | 새 배치의 태그 55개: 위치, 정지 자세, 암 베이스, 이음선 여유, 짝 십자 태그 |
 | [07_map_new_layout_draft.yaml](07_map_new_layout_draft.yaml) | map.yaml 형식 초안 (아무것도 읽지 않는다) |
+| [09_arm_base_new_layout.csv](09_arm_base_new_layout.csv), [09_arm_base_new_layout.png](09_arm_base_new_layout.png) | 새 배치의 정지 위치 40곳에서 암 베이스 좌표 (월드 = 정반 1 윗면 중심, mm). 설계값. 설계 마운트 열과 적용 중인 T_ab2mb 열 (`make_arm_base_table.py`) |
 | `08_layout_*.png` | 위 그림 세 장 (`make_layout_figures.py` 가 07, 08 을 함께 만든다) |
 | `05_drawing_sheet*.png`, `05_seam_photos.jpg` | 도면 두 장과 이음선 사진 |
 | `dwg_read_sections.py`, `dwg_read_objects.py` | DWG 를 읽은 스크립트. 다시 만든 도면(DXF, PDF)은 `docs/drive_area_drawing/` |
@@ -54,6 +55,8 @@
 
 | 날짜 | 내용 |
 |---|---|
+| 2026-12-16 | 사용자 요청: 새 배치 기준 암 베이스 좌표 표와 그림 (09). 설계값이며 실측값은 재배치 뒤 정반 캘리브레이션에서 나온다 |
+| 2026-12-17 | 사용자가 새 배치를 시립대(경로 플래너 담당)에 알렸다 (D-15): 새 배치로 임의 금형의 경로를 먼저 뽑아 보고, 그 결과를 본 뒤 전환을 논의한다. 재배치를 요청한 쪽(신라엔지니어링, 12-14)과 이유(레벨링 때 주행영역을 들어냄, 태그 고정 틀)를 01 에 적었다. 보낸 문서: [../07_planner_handoff_kr.md](../07_planner_handoff_kr.md) |
 | 2026-12-15 | **D-14 (사용자): 캘리브레이션 순서 확정.** 맵 캘리브레이션 먼저 → 십자태그를 뗌 → 정반 수동 캘리브레이션 |
 | 2026-12-15 | **D-13 (사용자): 재배치 뒤 hand_cam 맵 캘리브레이션과 정반 수동 캘리브레이션을 모두 한다.** 07 의 A3 는 필수, E.1 에 두 가지와 순서 제안을 적음 |
 | 2026-12-15 | 사용자: 통로 태그를 W3 로 확정 (D-12, 400 ~ 405). 맵 초안과 그림 세 장을 다시 만듦 (태그 55개, 간선 108개) |

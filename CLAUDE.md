@@ -2378,6 +2378,18 @@ git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
 
 
+### 2026-12-16 — Arm base coordinates for the decided tag layout: table + figure (docs only)
+
+User: from the tag layout to be applied after the KTL test, the arm base coordinates in the world frame (plate 1
+top-face centre) as a CSV with a layout figure. `docs/discussions/tag_layout_revision/make_arm_base_table.py` →
+`09_arm_base_new_layout.csv` (40 scan stops, tags 100–139: x, y, z, yaw with the DESIGN mount; `x_cal` / `y_cal` /
+`yaw_cal` with the applied `T_ab2mb`; x in the stop's own plate; stop pose; tag position) and
+`09_arm_base_new_layout.png`. Design values: B x −1610, C +1610, D +2280, E +5500 mm, y = stop y (−2250 … +2250 in
+500 steps), z +572 (652 − 80), yaw −90° (B / D) / +90° (C / E); the applied mount differs by up to 7.8 mm (along the
+lane) and 0.80° of yaw. The script reuses `make_layout_figures.py` (with a `textsize` shim — that script itself
+fails on this PC's Pillow 10.2) and asserts its xy against that script's own design arm base. Not measured values:
+those come from the plate calibration after the re-lay. No code or config changed.
+
 ### 2026-12-16 — Plate calibration: V-01 moved to the front of the robot-PC list; arrival offset vs joint paths recorded as O-27 (docs only)
 
 Lab PC (Python 3.12.3, no ROS), branch `real` fast-forwarded to `cc8e7fc`. `check_plate_calib.py` 156 ok here too
@@ -2412,6 +2424,19 @@ pyflakes clean. The check's corner noise is 0.05 px (0.015 deg per frame, the ro
 at check_via_tags' 0.3 px the measurement noise itself is 0.09 deg and a 0.1 deg band cannot be certified. **Not driven:
 pull on the robot PC + `mobile_node` restart.** Not covered by the plant: stiction (a base that does not move at
 `align_min_angular_speed` times out the align at ANY band, pre-existing).
+**Then (user: a document to hand to the planner person): `docs/discussions/plate_manual_calibration/07_planner_handoff_kr.md`** —
+the arm-base pose table (frame, columns, the three sample rows of session 20261211), joint row = IK_urdf(target) − dq, lift 0,
+the path-file rules the robot reads, the x-candidate request (table x shifted −2 / 0 / +2 mm; spacing and count open until
+V-01), the base-pose columns asked for in each joint file (my proposal), the tag re-lay schedule and eight questions. A draft:
+not sent, items marked [제안] are not agreed. Docs only.
+**2026-12-17: the user rewrote it and SENT it to the planner side (시립대); the file now holds the sent text and lives at
+`docs/discussions/07_planner_handoff_kr.md`** (it also covers the tag re-lay). What the sent text commits the robot side to
+(plate D-41, tag layout D-15): candidate paths in the PLATE frame x at −6 / −3 / 0 / +3 / +6 mm (spacing / count still to be
+agreed; two arrivals at one tag differ by up to 7.0 mm across the lane in nav_log, 2468 pairs), table columns named
+`arm_base_x_mm` … `arm_base_pitch_deg` (the export followed the same day, user: "지금 맞춰줘" — `store.PLANNER_POSE_COLUMNS`,
+file `docs/plate<N>_calib_arm_base_poses.csv`; results and the applied file keep `x_mm` … `pitch_deg`; plate O-28 closed), a question about a 5 mm
+collision margin, and a request to generate one mould's paths on the new tag layout before the switch is discussed.
+
 Also D-40 (direction for O-27: tighter yaw + the planner's x candidates + a joint re-solve of the remainder, to be built
 after V-01) and a timing of that re-solve on the lab PC: ~1 ms per row, 2.9 s for the largest stop (2891 rows), joint
 change median 0.2-0.3 deg for a 2 mm / 1 mm / 0.15 deg base shift (05 of the discussion folder).

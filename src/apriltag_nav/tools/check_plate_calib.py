@@ -374,8 +374,17 @@ out_csv, n = st.export_planner_csv(1, applied, os.path.join(TMP, 'planner.csv'))
 with open(out_csv) as f:
     table = list(csv.DictReader(f))
 check(n == 2 and [x['tag_id'] for x in table] == ['106', '119'] and table[0]['session'] == 'second'
-      and abs(float(table[0]['x_mm']) - new['pose']['x_mm']) < 1e-3 and table[0]['lift_mm'] == '0.0',
+      and abs(float(table[0]['arm_base_x_mm']) - new['pose']['x_mm']) < 1e-3 and table[0]['lift_mm'] == '0.0',
       'planner table: one row per applied tag, with the session it came from')
+check(list(table[0])[:9] == ['plate', 'tag_id', 'zone', 'arm_base_x_mm', 'arm_base_y_mm', 'arm_base_z_mm',
+                             'arm_base_yaw_deg', 'arm_base_roll_deg', 'arm_base_pitch_deg']
+      and all(abs(float(table[0]['arm_base_' + k]) - new['pose'][k]) < 1e-3 for k in st.POSE_KEYS)
+      and not any(k in table[0] for k in st.POSE_KEYS),
+      'planner table: the pose columns carry the names sent to the planner side (arm_base_*), all six filled')
+from apriltag_nav import paths as _paths      # noqa: E402
+check(os.path.basename(_paths.plate_calib_planner_csv_path(1)) == 'plate1_calib_arm_base_poses.csv'
+      and os.path.basename(_paths.plate_calib_planner_csv_path(2)) == 'plate2_calib_arm_base_poses.csv',
+      'planner table: file name as sent (plate<N>_calib_arm_base_poses.csv)')
 check(os.path.isfile(os.path.join(TMP, 'ideal', 'tag106_raw.csv')) and os.path.isfile(os.path.join(TMP, 'resume', 'tag107_raw_attempt1.csv')),
       'raw files are never overwritten')
 

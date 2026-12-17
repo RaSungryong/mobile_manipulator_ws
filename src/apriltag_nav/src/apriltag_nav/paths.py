@@ -170,7 +170,8 @@ def plate_calib_applied_path(plate):
 
 def plate_calib_planner_csv_path(plate):
     """The table handed to the path planner, generated from the applied file."""
-    return os.path.join(WS_DIR, 'docs', 'plate_calib_arm_base_poses_plate%d.csv' % int(plate))
+    # name as in the document sent to the planner side (2026-12-17): plate1_calib_arm_base_poses.csv
+    return os.path.join(WS_DIR, 'docs', 'plate%d_calib_arm_base_poses.csv' % int(plate))
 
 
 # tools/merge_ra_dataset.py: one row per frame joining the three above.
