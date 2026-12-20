@@ -1,9 +1,11 @@
-# 태그 배치 전면 수정 (주행영역 모듈 이음선 회피 + 정반 캘리브레이션이 되는 정지 위치만)
+# 태그 배치 전면 수정 (주행영역 모듈 이음선 회피 + 암 베이스 자세 캘리브레이션이 되는 정지 위치만)
 
 **상태 (2026-12-15): 배치 확정, 적용 전.** 적용은 KTL 공인시험이 끝난 뒤다 (D-01).
 지금은 map.yaml, 코드, 태그 어느 것도 바꾸지 않았다.
 
 **이어서 작업하는 세션은 [07_apply_plan_kr.md](07_apply_plan_kr.md) 부터 읽는다.**
+
+명칭 (2026-12-17): 이 폴더의 "hand_cam 맵 캘리브레이션" 은 `tag_map_calibration`, "정반 (수동) 캘리브레이션" 은 `arm_base_pose_calibration` 이다 ([../README.md](../README.md) 의 명칭 표).
 
 ## 확정된 것
 
@@ -40,6 +42,8 @@
 | [07_new_layout_tags.csv](07_new_layout_tags.csv) | 새 배치의 태그 55개: 위치, 정지 자세, 암 베이스, 이음선 여유, 짝 십자 태그 |
 | [07_map_new_layout_draft.yaml](07_map_new_layout_draft.yaml) | map.yaml 형식 초안 (아무것도 읽지 않는다) |
 | [09_arm_base_new_layout.csv](09_arm_base_new_layout.csv), [09_arm_base_new_layout.png](09_arm_base_new_layout.png) | 새 배치의 정지 위치 40곳에서 암 베이스 좌표 (월드 = 정반 1 윗면 중심, mm). 설계값. 설계 마운트 열과 적용 중인 T_ab2mb 열 (`make_arm_base_table.py`) |
+| [10_tap_hole_vs_frame.csv](10_tap_hole_vs_frame.csv), [10_tap_hole_vs_frame.png](10_tap_hole_vs_frame.png) | 태그 고정용 탭 구멍과 상판 밑 프레임 부재의 간섭 (태그별 여덟 자리의 여유, 추천 자리). `make_tap_hole_check.py` 로 만든다. 설명은 05 |
+| [11_layout_new_with_robot.png](11_layout_new_with_robot.png) | 새 배치 그림 위에 로봇 외곽(0.90 × 0.70 m)을 구역마다 한 곳씩 그린 것 (태그 401, 106, 114, 122, 135. 중심, front_cam 렌즈, 암 베이스 표시. 설계값). `make_robot_pose_figure.py` 로 만든다 (다른 태그는 인자로). `08_layout_new.png` 는 건드리지 않는다 |
 | `08_layout_*.png` | 위 그림 세 장 (`make_layout_figures.py` 가 07, 08 을 함께 만든다) |
 | `05_drawing_sheet*.png`, `05_seam_photos.jpg` | 도면 두 장과 이음선 사진 |
 | `dwg_read_sections.py`, `dwg_read_objects.py` | DWG 를 읽은 스크립트. 다시 만든 도면(DXF, PDF)은 `docs/drive_area_drawing/` |
@@ -55,6 +59,8 @@
 
 | 날짜 | 내용 |
 |---|---|
+| 2026-12-17 | 사용자 질문: 태그를 탭 구멍으로 고정할 때 상판 밑 프레임과 겹치는가. 도면 시트 2 의 부재를 읽어 계산: 좌측 위 + 우측 아래 배치는 55개 중 20개에서 부재 위에 떨어진다. 태그마다 자리를 고르면 모두 피할 수 있다 (10, 05). O-19, V-09 추가 |
+| 2026-12-18 | 사용자 요청: 새 배치 그림 위에 구역마다 태그 하나씩 골라 그 태그에 선 로봇의 위치를 그린 그림을 따로 만든다. `11_layout_new_with_robot.png` (태그 401, 106, 114, 122, 135 는 Claude 가 임의로 고름) |
 | 2026-12-16 | 사용자 요청: 새 배치 기준 암 베이스 좌표 표와 그림 (09). 설계값이며 실측값은 재배치 뒤 정반 캘리브레이션에서 나온다 |
 | 2026-12-17 | 사용자가 새 배치를 시립대(경로 플래너 담당)에 알렸다 (D-15): 새 배치로 임의 금형의 경로를 먼저 뽑아 보고, 그 결과를 본 뒤 전환을 논의한다. 재배치를 요청한 쪽(신라엔지니어링, 12-14)과 이유(레벨링 때 주행영역을 들어냄, 태그 고정 틀)를 01 에 적었다. 보낸 문서: [../07_planner_handoff_kr.md](../07_planner_handoff_kr.md) |
 | 2026-12-15 | **D-14 (사용자): 캘리브레이션 순서 확정.** 맵 캘리브레이션 먼저 → 십자태그를 뗌 → 정반 수동 캘리브레이션 |

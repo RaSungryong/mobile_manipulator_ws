@@ -24,7 +24,10 @@ the current design, open items, verified facts — rules and index in
 read its `README.md` and `04_open_items_kr.md`; before the session ends,
 update the files for anything discussed or decided. Do not leave such
 agreements only in chat or in memory. Current topic:
-`plate_manual_calibration/` (Keyence-on-plate manual calibration per tag);
+`plate_manual_calibration/` (Keyence-on-plate manual calibration per tag — named
+`arm_base_pose_calibration` since 2026-12-17; the cross-tag map calibration is `tag_map_calibration`; current-state
+docs use the new names, **code / ROS / folder names are still the old ones and are to be renamed on the robot PC**,
+plate D-42 / D-43 / O-29);
 `tag_layout_revision/` (2026-12-15: the tag layout is to be redone AFTER the
 KTL test — no drive tag on a floor seam; **layout DECIDED 2026-12-15, nothing
 applied yet**: 500 mm pitch in zones B / C / D / E, stop y −2.25 … +2.25,
@@ -1989,7 +1992,7 @@ CSV quat is reliable.
 0 while the lift is raised) puts the TCP exactly the lift extension **ABOVE**
 the world target — see the lift section below.
 
-**The map calibration is applied through `map.yaml`: x, y and yaw since
+**The tag map calibration (`tag_map_calibration`) is applied through `map.yaml`: x, y and yaw since
 2026-09-22 (tags 100–117 / 121–125 re-measured 2026-09-28 on the shifted
 T_ab2mb, 118–120 still the 09-22 values — Work Log 2026-09-28 evening) (user: "x, y 말고 모든 값 사용"), z NOT used and not in the
 file (user's decision the same evening: "z는 사용 안하기로", "지워주").**
@@ -2099,7 +2102,7 @@ offsets — they absorb what the J2/J3 offsets took out of the FK). Chain
 rms on that session 10.1 → 7.9 mm, hold-out 12.7 → 7.7. The calibration
 dependency order that makes them one set (A → B ∥ C → D, E → F):
 hand_cam K → (front_cam fit ∥ hand-eye) → (T_ee2tip, joint offsets) →
-T_ab2mb → map calibration; change one, redo only what is to its right
+T_ab2mb → tag map calibration; change one, redo only what is to its right
 (`tf_chain_tool.py check` asserts the files agree; the numbers below in
 this section are the 09-21 ones and stay as history). Work Log
 2026-09-22 "C, E re-solved".
@@ -2108,7 +2111,7 @@ this section are the 09-21 ones and stay as history). Work Log
 user rule: "roll/pitch는 설계값 0으로 고정하고 x, y, yaw만 피팅, 섀시
 기울기가 T_ab2mb에 들어가지 않게".** A floor-sheet session measures the
 chassis' attitude at that parking (±1°, ±10 mm at the 0.64 m lever) and
-the map calibration runs at other parkings, so that tilt cannot be a
+the tag map calibration runs at other parkings, so that tilt cannot be a
 constant. Applied: **t (−8.20, −106.13, −652.00) mm, rpy (0, 0,
 179.196°)** — roll = pitch = 0 exactly, tz = the design −0.652, only
 (x, y, yaw) from the data (jackknife 0.4 / 0.4 mm / 0.01°); the session
@@ -2377,6 +2380,49 @@ Record the *reasoning* and what was *verified*, not a file diff — the diff is 
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
 
+
+### 2026-12-18 — Figure: the robot's outline on the new tag layout at one tag per zone (docs only)
+
+User: on the new layout, pick one tag per zone (five) and draw where the mobile robot stands at each; leave
+`08_layout_new.png` as it is and make one more figure. `docs/discussions/tag_layout_revision/
+make_robot_pose_figure.py` -> `11_layout_new_with_robot.png`: the new-layout figure redrawn with
+`make_layout_figures.py`'s own functions (never its `main()`, which rewrites the 07 / 08 files), plus the chassis
+outline 0.90 x 0.70 m at the stop pose of tags 401 (A), 106 (B), 114 (C), 122 (D), 135 (E) - my arbitrary picks,
+other tags by argument (one per zone, refused when two outlines would overlap: lanes C and D are 0.47 m apart) -
+with the base centre, front_cam's lens (0.55 m ahead = over the tag) and the arm base (design mount) marked.
+Design values; the rotation centre is drawn at the chassis' geometric centre, which has not been measured.
+`08_layout_new.png` sha256 unchanged. No code or config changed.
+
+### 2026-12-17 — Tap holes for fixing the tags vs the frame under the top plate (analysis only)
+
+User: the tags are to be screwed into tapped holes in the drive-area top plate, two holes in the white border at the
+top-left and bottom-right corners — does a hole land on the frame? `docs/discussions/tag_layout_revision/
+make_tap_hole_check.py` reads the frame members from sheet 2 of the drawing (60 mm pipes; side strips: cross members
+every 364.4 mm across the whole strip width, y bands listed in that folder's 05; top strip: members every 367.5 mm in
+x) and checks the decided layout's 55 tags, holes at the tag centre +-51 mm. **NW + SE is clear at 28 tags, on a pipe
+at 20, within 15 mm at 7** — member pitch 364 vs tag pitch 500, so no single hole pattern clears every tag; choosing
+among eight positions per tag clears all of them (`10_tap_hole_vs_frame.csv` `suggested_pair`, figure
+`10_tap_hole_vs_frame.png`). The drawing is a draft and the frame has never been measured (y tied to the photographed
+seams, x assumed): tags with ~10 mm of margin cannot be decided from this, measure on site first (V-09). O-19 open
+(hole pattern, the user's decision). No code or config changed.
+
+### 2026-12-17 — Names: `tag_map_calibration` / `arm_base_pose_calibration` (docs and Notion only; code names unchanged)
+
+User decision (plate D-42): in documents, Notion and talk with the other institutes the cross-tag map calibration
+(hand_cam, result map.yaml) is **`tag_map_calibration`** and the plate measurement that gives the arm base pose per
+stop (Keyence, result the planner table) is **`arm_base_pose_calibration`**. `_pose_` is there because a bare "arm
+base calibration" reads as the fixed arm-base-to-mobile-base transform (`T_ab2mb`). **Code, ROS names, folders and
+record paths still carry the old names** (`apriltag_nav/plate_calib/`, plugins `plate_calib_*`, `map_calibrator`,
+`path_tag_locator`, `docs/discussions/plate_manual_calibration/`): the user wants all of them renamed, but on the
+robot PC, where the build and the ROS-side checks can be run (D-43; scope, order and the open choices in plate
+O-29). Done here, on the lab PC: the prose of the current-state documents (discussion READMEs, background, design,
+open items, handovers, apply plan, `docs/HANDOVER.md`, `FRAMES_kr.md`, `ROBOT_UI_WEB_kr.md`, the top README, the
+path_tag_locator README, the standing sections of this file) — 20 files, names only. NOT edited, on purpose: the
+decision tables, the dated rows of the change histories, the Work Log entries and the document sent to the planner
+side ("plate_calibration" / "map calibration" there), and the planner file name `plate<N>_calib_arm_base_poses.csv`,
+which has been sent. Mapping table: `docs/discussions/README.md`. Same day the two Notion pages of the 진행 상황 DB
+were written and then renamed: "태그 배치도 수정" (tag layout summary) and "캘리브레이션" (both calibrations). No code
+or config changed.
 
 ### 2026-12-16 — Arm base coordinates for the decided tag layout: table + figure (docs only)
 
