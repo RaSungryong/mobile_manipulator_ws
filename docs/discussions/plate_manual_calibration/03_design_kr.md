@@ -56,16 +56,16 @@
 이 저장소는 측정과 계산, 표 내보내기까지만 한다. joint 경로는 플래너가 그 표를 받아 다시 만든다
 (충돌 검사 포함). 플래너는 다른 담당자의 일이다.
 
-플래너용 표 초안 (태그당 한 행, O-13 에서 플래너 담당자와 확정):
+플래너용 표 (태그당 한 행. 열 이름과 파일 이름은 2026-12-17 시립대에 보낸 문서와 같다, D-41. 시립대가 형식 변경을 요청하면 O-13 에서 다시 맞춘다):
 
 | 열 | 내용 |
 |---|---|
-| plate, tag_id | 정반 번호, 태그 번호 |
-| x, y, z [mm] | 정반 좌표계(원점 = 정반 윗면 중심)에서 본 암 베이스 원점 |
-| yaw, roll, pitch [deg] | 정반 좌표계에서 본 암 베이스 자세 |
+| plate, tag_id, zone | 정반 번호, 태그 번호, 구역 |
+| arm_base_x_mm, arm_base_y_mm, arm_base_z_mm | 정반 좌표계(원점 = 정반 윗면 중심)에서 본 암 베이스 원점 |
+| arm_base_yaw_deg, arm_base_roll_deg, arm_base_pitch_deg | 정반 좌표계에서 본 암 베이스 자세 |
 | lift_mm | 측정 때의 리프트 높이 (0) |
 | arm_model, dq_j1_deg ~ dq_j6_deg | 자세를 푼 팔 모델과 관절 영점 오프셋 (D-37). 플래너가 같은 값을 써야 한다 |
-| fit_rms_mm, groove_width_mm | 품질 지표: 평면 맞춤 잔차, 잰 홈 폭 |
+| fit_rms_mm, groove_width_err_mm, y_source | 품질 지표: 평면 맞춤 잔차, 홈 폭 오차, 레인 방향 위치를 홈으로 쟀는지 가장자리로 쟀는지 |
 | measured_at, session | 측정 시각과 세션 이름 |
 
 ### 팔 모델 (D-37, 2026-12-15 사용자 결정)
@@ -132,7 +132,7 @@ D-27 은 측정 시작과 끝의 front_cam 값을 저장한다. 태그 104 실�
 | 원자료 | `log/apriltag_nav/plate_calib/<세션>/tag<번호>_raw.csv` | 읽을 때마다 한 행: 단계, 목표 위치, 관절각 6개, 센서 값, 시각 |
 | 태그별 결과 | `log/apriltag_nav/plate_calib/<세션>/tag<번호>.yaml` | 자세 6개 값, 높이 지도, 품질 지표, front_cam 정지 관측값(측정 전/후), 진행 상태 |
 | 적용 파일 | `src/apriltag_nav/config/plate_calib_plate<N>.yaml` | 태그별로 확정한 값과 그 값이 나온 세션 이름 |
-| 플래너용 표 | `docs/plate_calib_arm_base_poses_plate<N>.csv` | 위 표 |
+| 플래너용 표 | `docs/plate<N>_calib_arm_base_poses.csv` | 위 표. 열 이름 `arm_base_*` 는 이 표에서만 쓴다. 태그별 결과와 적용 파일의 키는 `x_mm` … `pitch_deg` 그대로다 |
 
 구현: `apriltag_nav/plate_calib/store.py` (2026-12-10). 다시 시작하거나 다시 잰 태그의 이전 파일은 같은 폴더에 `tag<번호>_raw_attempt<n>.csv`, `tag<번호>_attempt<n>.yaml` 로 남는다.
 

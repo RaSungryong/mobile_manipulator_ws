@@ -4,7 +4,7 @@
     <ws>/log/apriltag_nav/plate_calib/<session>/tag<id>_raw.csv   every reading, appended as it is taken
     <ws>/log/apriltag_nav/plate_calib/<session>/tag<id>.yaml      progress + the solved result of that tag
     <pkg>/config/plate_calib_plate<N>.yaml                        the APPLIED values, one entry per tag
-    <ws>/docs/plate_calib_arm_base_poses_plate<N>.csv             the table for the path planner
+    <ws>/docs/plate<N>_calib_arm_base_poses.csv                   the table for the path planner
 
 One file pair per tag, so a failed or interrupted tag never touches another
 tag's records.  Raw files are never overwritten: a tag that is started over
@@ -13,6 +13,7 @@ tag<id>_attempt<n>.yaml.
 Applying a tag replaces ONLY that tag's entry in the applied file and keeps
 what it replaced in the entry's `history`.
 """
+import collections
 import csv
 import datetime
 import os
@@ -30,9 +31,13 @@ RAW_COLUMNS = ['attempt', 'step', 'phase', 'seq', 'tau', 'px', 'py', 'tx', 'ty',
 #   j1..j6 joint angles (deg) at the reading   raw  sensor value (mm, blank = out of range)   side ok | far | near
 POSE_KEYS = ('x_mm', 'y_mm', 'z_mm', 'yaw_deg', 'roll_deg', 'pitch_deg')
 DQ_COLUMNS = ['dq_j%d_deg' % k for k in range(1, 7)]
-PLANNER_COLUMNS = ['plate', 'tag_id', 'zone', 'x_mm', 'y_mm', 'z_mm', 'yaw_deg', 'roll_deg', 'pitch_deg',
+PLANNER_POSE_COLUMNS = collections.OrderedDict((k, 'arm_base_' + k) for k in POSE_KEYS)
+PLANNER_COLUMNS = ['plate', 'tag_id', 'zone'] + list(PLANNER_POSE_COLUMNS.values()) + [
                    'lift_mm', 'arm_model'] + DQ_COLUMNS + [
                    'fit_rms_mm', 'groove_width_err_mm', 'y_source', 'measured_at', 'session']
+#   The planner table (and ONLY it) names the pose arm_base_x_mm .. arm_base_pitch_deg: those are the names in
+#   the document sent to the planner side on 2026-12-17 (docs/discussions/07_planner_handoff_kr.md, D-41), where
+#   the path files are asked to carry the same columns.  Results and the applied file keep POSE_KEYS.
 #   arm_model + dq_j1..j6: the arm model the pose was solved with (sensor.SensorModel.describe()).  The
 #   pose is only right for joint paths built with the SAME model: joint row = IK_urdf(target) - dq.
 URDF_MODEL = dict(name='urdf', joint_offsets_deg=[0.0] * 6)
@@ -307,6 +312,7 @@ def export_planner_csv(plate, applied=None, out=None):
             e = data['tags'][tag]
             row = dict(plate=int(plate), tag_id=tag)
             row.update({k: e.get(k) for k in PLANNER_COLUMNS if k not in ('plate', 'tag_id')})
+            row.update({col: e.get(key) for key, col in PLANNER_POSE_COLUMNS.items()})
             am = e.get('arm_model') or URDF_MODEL
             row['arm_model'] = am.get('name')
             row.update(dict(zip(DQ_COLUMNS, am.get('joint_offsets_deg') or [0.0] * 6)))

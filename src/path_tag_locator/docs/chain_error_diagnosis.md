@@ -6,7 +6,7 @@ Written 2026-09-11, dev side. **Not yet run on the robot.**
 
 ## The problem
 
-Map calibration is repeatable but systematically wrong. From the nine
+Tag map calibration is repeatable but systematically wrong. From the nine
 archived plate-1 sessions (2026-09-08/09):
 
 | | |

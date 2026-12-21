@@ -24,7 +24,10 @@ the current design, open items, verified facts — rules and index in
 read its `README.md` and `04_open_items_kr.md`; before the session ends,
 update the files for anything discussed or decided. Do not leave such
 agreements only in chat or in memory. Current topic:
-`plate_manual_calibration/` (Keyence-on-plate manual calibration per tag);
+`plate_manual_calibration/` (Keyence-on-plate manual calibration per tag — named
+`arm_base_pose_calibration` since 2026-12-17; the cross-tag map calibration is `tag_map_calibration`; current-state
+docs use the new names, **code / ROS / folder names are still the old ones and are to be renamed on the robot PC**,
+plate D-42 / D-43 / O-29);
 `tag_layout_revision/` (2026-12-15: the tag layout is to be redone AFTER the
 KTL test — no drive tag on a floor seam; **layout DECIDED 2026-12-15, nothing
 applied yet**: 500 mm pitch in zones B / C / D / E, stop y −2.25 … +2.25,
@@ -857,6 +860,12 @@ tag, pivot tags, direction changes, the first-hop align and every re-seat
 are unchanged; `via_tag.enabled: false` restores the 2026-09-04 rule,
 `approach_speed: 0` + `pass_without_stop: false` the stops-only step.
 `tools/check_via_tags.py` (38); Work Log 2026-11-11 (two entries).
+
+⚠️ **FINAL-TAG align band since 2026-12-16 (`robot.yaml final_align`, NOT YET DRIVEN):** the align that leaves
+the base at a command's LAST tag (work tags 100-199) uses 0.1 deg and up to 5 passes; every other align keeps
+`align_threshold_deg` 0.2. Why: the yaw the align leaves is spread evenly over its band, and at the arm's reach it is
+the largest part of the tip's arrival error (1.7 mm per 0.1 deg at 1 m). `tools/check_final_align.py` (20); Work Log
+2026-12-16.
 
 ✅ **`align_to_tag()` is bounded since 2026-09-02** — `align_timeout_s`
 (20 s, `<= 0` disables) fails the hop with a logged reason (tag not visible /
@@ -1983,7 +1992,7 @@ CSV quat is reliable.
 0 while the lift is raised) puts the TCP exactly the lift extension **ABOVE**
 the world target — see the lift section below.
 
-**The map calibration is applied through `map.yaml`: x, y and yaw since
+**The tag map calibration (`tag_map_calibration`) is applied through `map.yaml`: x, y and yaw since
 2026-09-22 (tags 100–117 / 121–125 re-measured 2026-09-28 on the shifted
 T_ab2mb, 118–120 still the 09-22 values — Work Log 2026-09-28 evening) (user: "x, y 말고 모든 값 사용"), z NOT used and not in the
 file (user's decision the same evening: "z는 사용 안하기로", "지워주").**
@@ -2093,7 +2102,7 @@ offsets — they absorb what the J2/J3 offsets took out of the FK). Chain
 rms on that session 10.1 → 7.9 mm, hold-out 12.7 → 7.7. The calibration
 dependency order that makes them one set (A → B ∥ C → D, E → F):
 hand_cam K → (front_cam fit ∥ hand-eye) → (T_ee2tip, joint offsets) →
-T_ab2mb → map calibration; change one, redo only what is to its right
+T_ab2mb → tag map calibration; change one, redo only what is to its right
 (`tf_chain_tool.py check` asserts the files agree; the numbers below in
 this section are the 09-21 ones and stay as history). Work Log
 2026-09-22 "C, E re-solved".
@@ -2102,7 +2111,7 @@ this section are the 09-21 ones and stay as history). Work Log
 user rule: "roll/pitch는 설계값 0으로 고정하고 x, y, yaw만 피팅, 섀시
 기울기가 T_ab2mb에 들어가지 않게".** A floor-sheet session measures the
 chassis' attitude at that parking (±1°, ±10 mm at the 0.64 m lever) and
-the map calibration runs at other parkings, so that tilt cannot be a
+the tag map calibration runs at other parkings, so that tilt cannot be a
 constant. Applied: **t (−8.20, −106.13, −652.00) mm, rpy (0, 0,
 179.196°)** — roll = pitch = 0 exactly, tz = the design −0.652, only
 (x, y, yaw) from the data (jackknife 0.4 / 0.4 mm / 0.01°); the session
@@ -2371,7 +2380,7 @@ Record the *reasoning* and what was *verified*, not a file diff — the diff is 
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
 
-### 2026-12-21 — KTL item 1: P1 / P2 re-taught (tags 25 / 26 were moved) — not yet run with the new points
+### 2026-12-21 — KTL item 1: P1 / P2 re-taught (tags 25 / 26 were moved); all three items re-run by the user the same day
 
 User: "태그 25 26의 위치가 변경되어서 다시 위치를 지정할게", then "지금 자세를 P1 / P2 지점으로 지정해줘" at
 each pose. Stored with `ktl_teach_point.py <P> --seconds 5` (listen only), both from stop 105, lift 0
@@ -2405,6 +2414,119 @@ move_cart` — arm_node logged `motion 71: move_cart ok` and refused the next co
 V-13; a completion-before-busy-release ordering, one occurrence in four runs). Committed with the plugins'
 safety flags at their defaults (`DRY_RUN` True, `ARMED` False, `FREE_STRAIGHT_M` 0.0; the user's `TAGS` and
 `HOLD_S` 2.2 kept); the working copies were left as the user had them (armed).
+
+**Push needed a merge:** `origin/real` had three commits from the lab PC (40f7bc0, 3d8687f, ebd1c31 — the
+12-16 … 12-18 entries below). Merged, not rebased (the dirty plugin files stay untouched that way). ⚠️ The
+merge brings `robot.yaml final_align` (0.1 deg align band at a command's LAST work tag, `enabled: true`,
+never driven) into the robot PC's checkout: **every run above was made WITHOUT it, and it becomes live at
+the next `mobile_node` restart** — so the next KTL run after a restart is not the same driving code as
+today's. `final_align.enabled: false` restores today's behaviour.
+
+### 2026-12-18 — Figure: the robot's outline on the new tag layout at one tag per zone (docs only)
+
+User: on the new layout, pick one tag per zone (five) and draw where the mobile robot stands at each; leave
+`08_layout_new.png` as it is and make one more figure. `docs/discussions/tag_layout_revision/
+make_robot_pose_figure.py` -> `11_layout_new_with_robot.png`: the new-layout figure redrawn with
+`make_layout_figures.py`'s own functions (never its `main()`, which rewrites the 07 / 08 files), plus the chassis
+outline 0.90 x 0.70 m at the stop pose of tags 401 (A), 106 (B), 114 (C), 122 (D), 135 (E) - my arbitrary picks,
+other tags by argument (one per zone, refused when two outlines would overlap: lanes C and D are 0.47 m apart) -
+with the base centre, front_cam's lens (0.55 m ahead = over the tag) and the arm base (design mount) marked.
+Design values; the rotation centre is drawn at the chassis' geometric centre, which has not been measured.
+`08_layout_new.png` sha256 unchanged. No code or config changed.
+
+### 2026-12-17 — Tap holes for fixing the tags vs the frame under the top plate (analysis only)
+
+User: the tags are to be screwed into tapped holes in the drive-area top plate, two holes in the white border at the
+top-left and bottom-right corners — does a hole land on the frame? `docs/discussions/tag_layout_revision/
+make_tap_hole_check.py` reads the frame members from sheet 2 of the drawing (60 mm pipes; side strips: cross members
+every 364.4 mm across the whole strip width, y bands listed in that folder's 05; top strip: members every 367.5 mm in
+x) and checks the decided layout's 55 tags, holes at the tag centre +-51 mm. **NW + SE is clear at 28 tags, on a pipe
+at 20, within 15 mm at 7** — member pitch 364 vs tag pitch 500, so no single hole pattern clears every tag; choosing
+among eight positions per tag clears all of them (`10_tap_hole_vs_frame.csv` `suggested_pair`, figure
+`10_tap_hole_vs_frame.png`). The drawing is a draft and the frame has never been measured (y tied to the photographed
+seams, x assumed): tags with ~10 mm of margin cannot be decided from this, measure on site first (V-09). O-19 open
+(hole pattern, the user's decision). No code or config changed.
+
+### 2026-12-17 — Names: `tag_map_calibration` / `arm_base_pose_calibration` (docs and Notion only; code names unchanged)
+
+User decision (plate D-42): in documents, Notion and talk with the other institutes the cross-tag map calibration
+(hand_cam, result map.yaml) is **`tag_map_calibration`** and the plate measurement that gives the arm base pose per
+stop (Keyence, result the planner table) is **`arm_base_pose_calibration`**. `_pose_` is there because a bare "arm
+base calibration" reads as the fixed arm-base-to-mobile-base transform (`T_ab2mb`). **Code, ROS names, folders and
+record paths still carry the old names** (`apriltag_nav/plate_calib/`, plugins `plate_calib_*`, `map_calibrator`,
+`path_tag_locator`, `docs/discussions/plate_manual_calibration/`): the user wants all of them renamed, but on the
+robot PC, where the build and the ROS-side checks can be run (D-43; scope, order and the open choices in plate
+O-29). Done here, on the lab PC: the prose of the current-state documents (discussion READMEs, background, design,
+open items, handovers, apply plan, `docs/HANDOVER.md`, `FRAMES_kr.md`, `ROBOT_UI_WEB_kr.md`, the top README, the
+path_tag_locator README, the standing sections of this file) — 20 files, names only. NOT edited, on purpose: the
+decision tables, the dated rows of the change histories, the Work Log entries and the document sent to the planner
+side ("plate_calibration" / "map calibration" there), and the planner file name `plate<N>_calib_arm_base_poses.csv`,
+which has been sent. Mapping table: `docs/discussions/README.md`. Same day the two Notion pages of the 진행 상황 DB
+were written and then renamed: "태그 배치도 수정" (tag layout summary) and "캘리브레이션" (both calibrations). No code
+or config changed.
+
+### 2026-12-16 — Arm base coordinates for the decided tag layout: table + figure (docs only)
+
+User: from the tag layout to be applied after the KTL test, the arm base coordinates in the world frame (plate 1
+top-face centre) as a CSV with a layout figure. `docs/discussions/tag_layout_revision/make_arm_base_table.py` →
+`09_arm_base_new_layout.csv` (40 scan stops, tags 100–139: x, y, z, yaw with the DESIGN mount; `x_cal` / `y_cal` /
+`yaw_cal` with the applied `T_ab2mb`; x in the stop's own plate; stop pose; tag position) and
+`09_arm_base_new_layout.png`. Design values: B x −1610, C +1610, D +2280, E +5500 mm, y = stop y (−2250 … +2250 in
+500 steps), z +572 (652 − 80), yaw −90° (B / D) / +90° (C / E); the applied mount differs by up to 7.8 mm (along the
+lane) and 0.80° of yaw. The script reuses `make_layout_figures.py` (with a `textsize` shim — that script itself
+fails on this PC's Pillow 10.2) and asserts its xy against that script's own design arm base. Not measured values:
+those come from the plate calibration after the re-lay. No code or config changed.
+
+### 2026-12-16 — Plate calibration: V-01 moved to the front of the robot-PC list; arrival offset vs joint paths recorded as O-27 (docs only)
+
+Lab PC (Python 3.12.3, no ROS), branch `real` fast-forwarded to `cc8e7fc`. `check_plate_calib.py` 156 ok here too
+(until now only run on the robot PC's 3.8). User decision D-38: the re-arrival test V-01 comes first on the robot,
+before V-09 / V-10. User's concern, recorded as O-27 with Claude's review and the questions asked (answers pending):
+the planner delivers collision-checked JOINT paths, so the base's arrival error (±2 mm, ±0.2°) cannot simply be added
+to them; the user's two ideas are a check-free joint re-solve for small offsets and three pre-made paths per stop for
+x −2 / 0 / +2 mm. Files: `docs/discussions/plate_manual_calibration/` HANDOVER 0-5, 02 (D-38), 04 (O-27, V-01), README.
+No code or config changed.
+
+Same day: the user's answers (x = toward the plate; tip xy 2 mm, absolute and repeat; planner clearance ~3 mm; ~1.5 h for
+one mould = 4 stops x 3 path sets; 16 mm is the surface-to-TCP distance, not a point pitch) and an analysis of the
+arrival records, `docs/discussions/plate_manual_calibration/nav_arrival_deviation.py`: 244 at-rest arrivals at work
+tags since 2026-09-29, deviation from the same tag's mean — arm base toward the plate sd 1.17 mm (p95 2.7), along the
+lane 0.52 mm, yaw 0.11 deg (spread evenly over the +-0.2 deg align band), so at 1 m of reach the tip's ALONG-lane
+deviation (yaw) is the largest term, sd 2.1 mm. Recorded in 05 "도착 편차" and O-27. The user's proposal to narrow the
+align band to 0.1 deg: Claude's opinion recorded (worth trying, last tag only, measure passes / time on the robot with
+V-01); `align_threshold_deg` NOT changed.
+
+**Then a code change (user decision D-39: "마지막 태그에서만 0.1°, 지나가는 태그는 0.2° 그대로"): the FINAL-TAG align band.**
+`robot.yaml final_align` (enabled, threshold_deg 0.1, max_passes 5, tag_ranges [[100, 199]]); `MobileController.move_to_tag`
+marks its target (`_final_align_tag`, dropped on every exit) and `_align_band(tag)` gives the tight band to the align that
+leaves the base there — not to the first-hop align, intermediate tags, aim pivots (`record=False`), or a reverse arrival
+still on the REV column (it is re-seated and aligned again; that second align is the tight one). Out of passes but inside
+the normal band = accepted, record `align_final_band_missed`; every aligned record carries `align_band_deg`.
+`enabled: false` = the one-band behaviour. Verified offline only: new `tools/check_final_align.py` **20** (bands per align
+on forward / reverse / via lanes, tag_ranges, the miss fallback, mark dropped on failure; on a plant that executes 60 % of
+a turn command — which reproduces the records' yaw sd 0.11 deg with one band — the last-tag yaw sd goes 0.113 -> 0.049 deg
+for +0.5 pass and +0.7 s), `check_nav_sequencing` 20, `check_via_tags` 38, `check_robot_pose_heading` 20,
+`check_front_cam_guard` 31, `check_robot_pose_live` 30, `check_calibrated_tag_z_yaw` 42, `check_charging_manager` 37,
+pyflakes clean. The check's corner noise is 0.05 px (0.015 deg per frame, the robot's measured at-rest repeatability);
+at check_via_tags' 0.3 px the measurement noise itself is 0.09 deg and a 0.1 deg band cannot be certified. **Not driven:
+pull on the robot PC + `mobile_node` restart.** Not covered by the plant: stiction (a base that does not move at
+`align_min_angular_speed` times out the align at ANY band, pre-existing).
+**Then (user: a document to hand to the planner person): `docs/discussions/plate_manual_calibration/07_planner_handoff_kr.md`** —
+the arm-base pose table (frame, columns, the three sample rows of session 20261211), joint row = IK_urdf(target) − dq, lift 0,
+the path-file rules the robot reads, the x-candidate request (table x shifted −2 / 0 / +2 mm; spacing and count open until
+V-01), the base-pose columns asked for in each joint file (my proposal), the tag re-lay schedule and eight questions. A draft:
+not sent, items marked [제안] are not agreed. Docs only.
+**2026-12-17: the user rewrote it and SENT it to the planner side (시립대); the file now holds the sent text and lives at
+`docs/discussions/07_planner_handoff_kr.md`** (it also covers the tag re-lay). What the sent text commits the robot side to
+(plate D-41, tag layout D-15): candidate paths in the PLATE frame x at −6 / −3 / 0 / +3 / +6 mm (spacing / count still to be
+agreed; two arrivals at one tag differ by up to 7.0 mm across the lane in nav_log, 2468 pairs), table columns named
+`arm_base_x_mm` … `arm_base_pitch_deg` (the export followed the same day, user: "지금 맞춰줘" — `store.PLANNER_POSE_COLUMNS`,
+file `docs/plate<N>_calib_arm_base_poses.csv`; results and the applied file keep `x_mm` … `pitch_deg`; plate O-28 closed), a question about a 5 mm
+collision margin, and a request to generate one mould's paths on the new tag layout before the switch is discussed.
+
+Also D-40 (direction for O-27: tighter yaw + the planner's x candidates + a joint re-solve of the remainder, to be built
+after V-01) and a timing of that re-solve on the lab PC: ~1 ms per row, 2.9 s for the largest stop (2891 rows), joint
+change median 0.2-0.3 deg for a 2 mm / 1 mm / 0.15 deg base shift (05 of the discussion folder).
 
 ### 2026-12-15 (night) — Plate calibration: arm model fixed to URDF + the September joint offsets (user), applied to the solve; tags 104–106 re-solved from raw — nothing run on the robot
 

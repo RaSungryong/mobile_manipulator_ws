@@ -138,7 +138,7 @@ rostopic echo /lifter/state
 rostopic echo /lifter/height
 ```
 
-## 맵 캘리브레이션 (path_tag_locator)
+## 태그 맵 캘리브레이션 (path_tag_locator)
 
 메인 스택이 **떠 있는 상태에서** 캘리브레이션 launch를 함께 띄운다 (하드웨어는
 스택이 소유; 세션 중 TASK/GOTO 금지). 보통은 웹 UI Calibration 탭에서 시작한다.

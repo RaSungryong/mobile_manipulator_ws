@@ -44,7 +44,7 @@
 | `src/apriltag_nav/config/map_idle.yaml` | 옛 배치의 설계값. `retarget_joint_paths.py` 가 읽는다 | 새 map.yaml 의 설계값으로 다시 만든다 |
 | `docs/robot_base_stop_poses_plate1_*.csv`, `docs/all_tags_position.csv` | 옛 배치의 정지 자세 표 | `tools/map_stop_poses.py`, `generate_calibration_artifacts.py` 로 다시 만든다. 옛 파일은 이름에 날짜를 붙여 남긴다 |
 | `src/path_tag_locator/config/calibration_plan_plate{1,2}*.yaml` | 옛 태그별 시드 | 다시 만든다 (4-A3) |
-| `log/apriltag_nav/plate_calib/20261211/` (태그 104 ~ 106 결과) | 옛 정지 위치의 정반 캘리브레이션. 적용 파일(`config/plate_calib_plate1.yaml`)은 아직 없다 | 기록으로 남긴다. 적용 파일을 만들기 전이라 따로 치울 것은 없다 |
+| `log/apriltag_nav/plate_calib/20261211/` (태그 104 ~ 106 결과) | 옛 정지 위치의 암 베이스 자세 캘리브레이션. 적용 파일(`config/plate_calib_plate1.yaml`)은 아직 없다 | 기록으로 남긴다. 적용 파일을 만들기 전이라 따로 치울 것은 없다 |
 | `src/apriltag_nav/config/ktl_tcp_points.yaml` | P1, P2 는 월드 좌표라 그대로 유효. 다만 "105, 106 에서 간다" 는 스크립트 기본값이 옛 번호 | 새 배치에서 닿는 정지 위치는 104 (정지 y −0.25) 와 105 (+0.25) 다 |
 | `log/apriltag_nav/ra_maps/`, `results/scan_images/` 의 옛 실행 | `group_id` 가 옛 번호 | 기록이라 그대로 둔다. 옛 작업 파일이 없으면 RESUME 은 거절된다 |
 
@@ -85,7 +85,7 @@ O-14 (경로 파일 이름에 배치 판 표시를 넣어 코드로 막을지)�
   `check_via_tags.py`, `check_blind_recovery.py`, `check_front_cam_guard.py`, `check_robot_pose_heading.py`,
   `check_robot_pose_live.py` 도 다시 돌린다.
 
-**A2. 정반 캘리브레이션 계획 — `src/apriltag_nav/src/apriltag_nav/plate_calib/plan.py`**
+**A2. 암 베이스 자세 캘리브레이션 계획 — `src/apriltag_nav/src/apriltag_nav/plate_calib/plan.py`**
 
 - `stop_for_tag` (84행): 정지 y 를 100 mm 격자로 맞춘다. 새 정지 y 는 ±250, ±750 … 이라 반올림되면 50 mm
   틀린다 (파이썬 `round` 는 2.5 → 2, 7.5 → 8 이라 방향도 제각각이다). 50 mm 격자로 바꾸거나 맞춤을 없앤다.
@@ -100,7 +100,7 @@ O-14 (경로 파일 이름에 배치 판 표시를 넣어 코드로 막을지)�
 - 플러그인의 예시 값: `src/robot_ui/plugins/plate_calib_run.py` (`TAGS = [105, 106]`, 주석의 100..125 / 126..150),
   `plate_calib_groove_probe.py` (`TAG = 105`, 104 / 105 용 `EXTRA` 예시).
 
-**A3. hand_cam 맵 캘리브레이션 계획 — `src/path_tag_locator/scripts/generate_calibration_artifacts.py`** (필수, D-13: 맵 캘리브레이션을 계속 쓴다)
+**A3. hand_cam 태그 맵 캘리브레이션 계획 — `src/path_tag_locator/scripts/generate_calibration_artifacts.py`** (필수, D-13: 태그 맵 캘리브레이션을 계속 쓴다)
 
 - `REF_RANGES` (91행 근처)가 태그 번호 범위로 십자 태그를 짝짓는다. 새 표 (정지 y 에서 가장 가까운 십자 태그):
 
@@ -177,13 +177,13 @@ O-14 (경로 파일 이름에 배치 판 표시를 넣어 코드로 막을지)�
 ### E. 캘리브레이션과 경로
 
 1. 캘리브레이션은 두 가지를 모두 한다 (D-13, 사용자 2026-12-15).
-   - **hand_cam 맵 캘리브레이션 (십자태그)**: 새 태그의 x, y, yaw 를 map.yaml 에 넣는다. pose 제어
+   - **hand_cam 태그 맵 캘리브레이션 (십자태그)**: 새 태그의 x, y, yaw 를 map.yaml 에 넣는다. pose 제어
      (`/robot_pose` 로 월드 좌표를 팔 좌표로 바꾸는 것)에 쓴다. A3 의 계획 생성이 먼저 돼 있어야 한다.
-   - **정반 수동 캘리브레이션** (`docs/discussions/plate_manual_calibration/`): 정지 위치마다 암 베이스 자세를 구한다.
+   - **암 베이스 자세 캘리브레이션** (`docs/discussions/plate_manual_calibration/`): 정지 위치마다 암 베이스 자세를 구한다.
      joint 경로 재생성에 쓴다. 그쪽의 미결 사항(관절 영점 O-22, 모델 확인 실행)이 먼저 풀려야 한다.
-   - **순서 (D-14, 사용자 확정 2026-12-15): 맵 캘리브레이션을 먼저 한다.** 십자태그가 붙어 있어야 하기 때문이다.
-     그 뒤 십자태그를 떼고(그쪽 D-25) 금형이 없는 상태에서 정반 수동 캘리브레이션을 한다. 맵 캘리브레이션 값이
-     map.yaml 에 들어가 있으면 정반 수동 캘리브레이션의 시작 추정값도 그만큼 정확해진다.
+   - **순서 (D-14, 사용자 확정 2026-12-15): 태그 맵 캘리브레이션을 먼저 한다.** 십자태그가 붙어 있어야 하기 때문이다.
+     그 뒤 십자태그를 떼고(그쪽 D-25) 금형이 없는 상태에서 암 베이스 자세 캘리브레이션을 한다. 태그 맵 캘리브레이션 값이
+     map.yaml 에 들어가 있으면 암 베이스 자세 캘리브레이션의 시작 추정값도 그만큼 정확해진다.
 2. 양 끝(100, 109, 110, 119, 120, 129, 130, 139)은 조건이 약하다 (면 11점, yaw 기준 0.9 m, 짧은 변으로 y).
    안쪽 정지 위치에서 닿지 않는 점에만 쓴다 (D-10).
 3. 결과 표를 플래너에 주고 joint 경로를 다시 받는다. 파일 이름은 `docs/경로데이터 CSV 파일명 작성 규칙.pdf` 를
@@ -207,7 +207,7 @@ O-14 (경로 파일 이름에 배치 판 표시를 넣어 코드로 막을지)�
 - [ ] map.yaml 교체, `stop_offset_by_tag` 채움
 - [ ] task/csv 에 옛 경로 파일 없음, `log/path_tag_locator/` 에 옛 map_world 없음
 - [ ] 통로 왕복 (V-08), 네 레인 왕복, 네 곳 회전 왕복 (V-07 포함)
-- [ ] 정반 캘리브레이션 계획이 새 정지 y (±250 mm 단위)를 그대로 받음
+- [ ] 암 베이스 자세 캘리브레이션 계획이 새 정지 y (±250 mm 단위)를 그대로 받음
 - [ ] 새 정지 위치 캘리브레이션, 플래너 경로 재생성, 첫 실행
 - [ ] 문서 갱신
 

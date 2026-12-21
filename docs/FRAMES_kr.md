@@ -6,7 +6,7 @@
 
 ```
 world  (셀/정반 좌표. 경로 CSV의 x y z, 맵의 태그 위치가 이 프레임)
-  │  map.yaml  x, y, yaw  (+ log/…/map_world_<ts>.yaml  z, rpy)         ← 맵 캘리브레이션
+  │  map.yaml  x, y, yaw  (+ log/…/map_world_<ts>.yaml  z, rpy)         ← 태그 맵 캘리브레이션
   ▼
 tag_<id>  (바닥의 AprilTag. 태그 윗면이 z = +tag_thickness)
   │  front_cam 검출 + /robot_pose                                       ← 라이브 (주행)
