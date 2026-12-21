@@ -1,0 +1,44 @@
+command: GOTO 105
+started_at: '2026-12-21T13:20:49.421'
+camera_frame_note: 'front_cam optical frame after the 2026-08-13 -90 deg rotation:
+  tag_pose_m = [fore_aft (+ ahead of the lens), lateral (+ robot''s right / wall side),
+  depth (~camera height)] of the tag centre relative to the camera centre; image_offset_px
+  = tag centre minus image centre [column, row] (+col = ahead, +row = right); camera_center_offset_from_tag
+  = where the camera centre sits relative to the tag, i.e. the negated tag_pose xy.
+  Stage ''arrival'' = the pure-pursuit stop fired, ''aligned'' = after align_to_tag
+  trimmed the yaw.'
+records:
+- seq: 1
+  stamp: 1797826851.0847263
+  ros_time: 1797826851.0847297
+  stage: aligned
+  tag_id: 106
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 638.0349644813328
+  - 347.81388207705373
+  image_offset_px:
+  - -0.16211803819840043
+  - -5.167807376071266
+  tag_pose_m:
+  - -7.991420235770471e-05
+  - -0.0020815373109136824
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 7.991420235770471e-05
+  - 0.0020815373109136824
+  camera_center_offset_from_tag_mm:
+  - 0.07991420235770472
+  - 2.0815373109136823
+  camera_center_offset_from_tag_norm_mm: 2.0830707756733164
+  tag_edge_yaw_error_deg: -0.1085377116539803
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - -0.065
+  - -2.082
+  image_center_offset_norm_mm: 2.083
+  calibrated_reference: null

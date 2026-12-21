@@ -2371,6 +2371,41 @@ Record the *reasoning* and what was *verified*, not a file diff — the diff is 
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
 
+### 2026-12-21 — KTL item 1: P1 / P2 re-taught (tags 25 / 26 were moved) — not yet run with the new points
+
+User: "태그 25 26의 위치가 변경되어서 다시 위치를 지정할게", then "지금 자세를 P1 / P2 지점으로 지정해줘" at
+each pose. Stored with `ktl_teach_point.py <P> --seconds 5` (listen only), both from stop 105, lift 0
+(`05` D-21, D-22; replaces D-14 / D-15):
+
+| | flange, arm frame (mm / deg) | hand_cam view of its tag | world flange (m) |
+|---|---|---|---|
+| P1 (tag 25) | (−200, 890, +300) / (180, 0, 0) | (+3.8, −4.0) mm, range 181 mm | (−0.716, −0.198, 0.952) |
+| P2 (tag 26) | (−490, 890, +300) / (180, 0, 0) | (−1.6, +4.0) mm, range 188 mm | 289.9 mm from P1 along the lane |
+
+The flange is 320 mm higher than on 12-14 while the range grew only ~40 mm, so the tags now sit about
+28 cm above where they were (computed; not confirmed by the user). Targets at the DESIGN stops, computed
+with `tcp_target` + `check_bounds` (points and their 50 mm-above entries all pass): 105 → P1 (−199, 893),
+P2 (−490, 893); 106 → P1 (+201, 888), P2 (−90, 888) mm, z +300, reach 0.89–1.02 m. **Nothing was run:
+the 1.10 mm of 12-14 belongs to the old points; item 1 must be repeated (V-10).** Noticed: the tool's
+default 2 s listen got ONE valid `/arm/state` and refused (the stream itself was fine, 10 Hz, valid;
+`rpc_last_stall GetActualTCPPose 14.7 s at 11:31:19` — an arm-link stall 25 s before); 5 s worked both
+times. Cause of the single message not established; the tool's default was left at 2 s.
+
+**Then the user re-ran all three items the same day (not through this session; read from the records at
+commit time, `03` section 10):** item 1 with the new points, `20261221_132250_tcp_repeatability`: **PASS,
+1.25 mm** (P1 1.35 / max 3.02, P2 1.15 / max 4.18; per stop 106 0.32–0.34, 105 1.24–1.84 mm — the V-11
+asymmetry again); item 2, tags 101 103 105 107 109 111 401 402 405 406: **PASS, 2.07 mm, 10 of 10** (first
+run that leaves the lane: four corridor tags, 0.9–3.1 mm); item 3: 1.0 m/s reached 12 of 12 (12:01 hold
+2.0 s; 14:07–14:15 eleven in a row at hold 2.2 s, peak 1.059–1.085 m/s, 2.54–2.62 s at or above 1 m/s,
+battery 52.4 → 49.5 %). The hold differs from the decided 1 s (D-10) — the user's setting in the plugin,
+not a recorded decision. Two things seen in the records, neither investigated: (1) visit 6 of the passing
+item 1 run was invalid — hand_cam detections absent for 8 s although the arm had landed and the saved frame
+shows the tag whole (`04` V-12); (2) the 11:36 attempt stopped at visit 7 on `refused: busy, dropped
+move_cart` — arm_node logged `motion 71: move_cart ok` and refused the next command 15 ms later (`04`
+V-13; a completion-before-busy-release ordering, one occurrence in four runs). Committed with the plugins'
+safety flags at their defaults (`DRY_RUN` True, `ARMED` False, `FREE_STRAIGHT_M` 0.0; the user's `TAGS` and
+`HOLD_S` 2.2 kept); the working copies were left as the user had them (armed).
+
 ### 2026-12-15 (night) — Plate calibration: arm model fixed to URDF + the September joint offsets (user), applied to the solve; tags 104–106 re-solved from raw — nothing run on the robot
 
 User, on the recommendation of the entry two below: "9월 오프셋으로 확정하고 반영해줘" (plate D-37; O-22 closed).

@@ -1,0 +1,2843 @@
+command: GOTO 141
+started_at: '2026-12-17T13:11:56.191'
+camera_frame_note: 'front_cam optical frame after the 2026-08-13 -90 deg rotation:
+  tag_pose_m = [fore_aft (+ ahead of the lens), lateral (+ robot''s right / wall side),
+  depth (~camera height)] of the tag centre relative to the camera centre; image_offset_px
+  = tag centre minus image centre [column, row] (+col = ahead, +row = right); camera_center_offset_from_tag
+  = where the camera centre sits relative to the tag, i.e. the negated tag_pose xy.
+  Stage ''arrival'' = the pure-pursuit stop fired, ''aligned'' = after align_to_tag
+  trimmed the yaw.'
+records:
+- seq: 1
+  stamp: 1797480717.8440714
+  ros_time: 1797480717.8440742
+  stage: aligned
+  tag_id: 403
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 635.9956210305967
+  - 352.07763973221853
+  image_offset_px:
+  - -2.2014614889345694
+  - -0.9040497209064711
+  tag_pose_m:
+  - -0.0008853005462695441
+  - -0.00036414151845159194
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.0008853005462695441
+  - 0.00036414151845159194
+  camera_center_offset_from_tag_mm:
+  - 0.8853005462695441
+  - 0.36414151845159193
+  camera_center_offset_from_tag_norm_mm: 0.9572649072672539
+  tag_edge_yaw_error_deg: 0.024206926870860457
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - -0.886
+  - -0.364
+  image_center_offset_norm_mm: 0.958
+  calibrated_reference: null
+- seq: 2
+  stamp: 1797480730.409849
+  ros_time: 1797480730.4098527
+  stage: arrival
+  tag_id: 404
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 641.2437486612231
+  - 358.132298491009
+  image_offset_px:
+  - 3.046666141691844
+  - 5.15060903788401
+  tag_pose_m:
+  - 0.0012263981688623348
+  - 0.002074610004995076
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.0012263981688623348
+  - -0.002074610004995076
+  camera_center_offset_from_tag_mm:
+  - -1.2263981688623349
+  - -2.074610004995076
+  camera_center_offset_from_tag_norm_mm: 2.409991523100145
+  tag_edge_yaw_error_deg: -0.03732698274674817
+  traveled_m: 0.49917384483299604
+  commanded_speed_at_stop_mps: 0.03
+  direction: forward
+  stop_offset_px: 0.0
+  stop_target_x_px: 638.2
+  tag_offset_from_target_px: 3.05
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.828
+  tag_age_s: 0.115
+  latency_comp_px: -5.68
+  tag_age_raw_s: 0.115
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: -4.817
+    dist_m: 0.206
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: true
+  last_align_turn_sign: -1
+  image_center_offset_mm:
+  - 1.226
+  - 2.075
+  image_center_offset_norm_mm: 2.41
+  calibrated_reference: null
+- seq: 3
+  stamp: 1797480744.1313336
+  ros_time: 1797480744.1313384
+  stage: arrival
+  tag_id: 405
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 643.7491540005403
+  - 338.312562495885
+  image_offset_px:
+  - 5.552071481009079
+  - -14.669126957239996
+  tag_pose_m:
+  - 0.00223491842592278
+  - -0.005908566797866608
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.00223491842592278
+  - 0.005908566797866608
+  camera_center_offset_from_tag_mm:
+  - -2.23491842592278
+  - 5.908566797866609
+  camera_center_offset_from_tag_norm_mm: 6.317121336129363
+  tag_edge_yaw_error_deg: 0.04265850533957405
+  traveled_m: 0.49646256880439166
+  commanded_speed_at_stop_mps: 0.03
+  direction: forward
+  stop_offset_px: 0.0
+  stop_target_x_px: 638.2
+  tag_offset_from_target_px: 5.55
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.735
+  tag_age_s: 0.106
+  latency_comp_px: -8.01
+  tag_age_raw_s: 0.106
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: 5.569
+    dist_m: 0.207
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: false
+  last_align_turn_sign: 0
+  image_center_offset_mm:
+  - 2.235
+  - -5.909
+  image_center_offset_norm_mm: 6.317
+  calibrated_reference: null
+- seq: 4
+  stamp: 1797480762.1650693
+  ros_time: 1797480762.1650732
+  stage: arrival
+  tag_id: 502
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 639.4509251803606
+  - 380.1624911560831
+  image_offset_px:
+  - 1.2538426608293776
+  - 27.180801702958092
+  tag_pose_m:
+  - 0.0005047190180243097
+  - 0.010948135015099168
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.0005047190180243097
+  - -0.010948135015099168
+  camera_center_offset_from_tag_mm:
+  - -0.5047190180243097
+  - -10.948135015099169
+  camera_center_offset_from_tag_norm_mm: 10.95976284396683
+  tag_edge_yaw_error_deg: 1.136267369845413
+  traveled_m: 0.3917947463264069
+  commanded_speed_at_stop_mps: 0.01503
+  direction: forward
+  stop_offset_px: -0.27
+  stop_target_x_px: 637.93
+  tag_offset_from_target_px: 1.52
+  stop_lead_px: 2.99
+  stop_lead_mm: 1.2
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.629
+  tag_age_s: 0.112
+  latency_comp_px: -4.49
+  tag_age_raw_s: 0.112
+  steer_mode: aim_and_drive
+  reseat: false
+  via: false
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: 1.132
+    dist_m: 0.199
+    stop_offset_px: -0.267
+    dpsi_deg: 1.682
+    limited: false
+    b_mm: 3.93
+  launch_ff_applied: false
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - 0.505
+  - 10.948
+  image_center_offset_norm_mm: 10.96
+  calibrated_reference: null
+- seq: 5
+  stamp: 1797480765.3046577
+  ros_time: 1797480765.3046622
+  stage: aligned
+  tag_id: 502
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 635.9510580611294
+  - 359.7025216232237
+  image_offset_px:
+  - -2.2460244584018483
+  - 6.720832170098674
+  tag_pose_m:
+  - -0.0009116264204387819
+  - 0.0027070790190877533
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.0009116264204387819
+  - -0.0027070790190877533
+  camera_center_offset_from_tag_mm:
+  - 0.911626420438782
+  - -2.7070790190877534
+  camera_center_offset_from_tag_norm_mm: 2.8564557665098085
+  tag_edge_yaw_error_deg: 0.13570904789600036
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - -0.904
+  - 2.707
+  image_center_offset_norm_mm: 2.854
+  calibrated_reference: null
+- seq: 6
+  stamp: 1797480788.20185
+  ros_time: 1797480788.2018533
+  stage: arrival
+  tag_id: 503
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 638.9640074273098
+  - 384.8208197678799
+  image_offset_px:
+  - 0.7669249077785025
+  - 31.839130314754925
+  tag_pose_m:
+  - 0.0003087162356529801
+  - 0.012824459751359646
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.0003087162356529801
+  - -0.012824459751359646
+  camera_center_offset_from_tag_mm:
+  - -0.3087162356529801
+  - -12.824459751359646
+  camera_center_offset_from_tag_norm_mm: 12.828174992117907
+  tag_edge_yaw_error_deg: 1.3488699436224323
+  traveled_m: 0.49809775208790114
+  commanded_speed_at_stop_mps: 0.01
+  direction: forward
+  stop_offset_px: -0.39
+  stop_target_x_px: 637.81
+  tag_offset_from_target_px: 1.16
+  stop_lead_px: 1.99
+  stop_lead_mm: 0.8
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.554
+  tag_age_s: 0.154
+  latency_comp_px: -3.83
+  tag_age_raw_s: 0.154
+  steer_mode: aim_and_drive
+  reseat: false
+  via: false
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: 1.367
+    dist_m: 0.205
+    stop_offset_px: -0.389
+    dpsi_deg: 1.124
+    limited: false
+    b_mm: 4.88
+  launch_ff_applied: true
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - 0.309
+  - 12.824
+  image_center_offset_norm_mm: 12.828
+  calibrated_reference: null
+- seq: 7
+  stamp: 1797480791.3483346
+  ros_time: 1797480791.3483384
+  stage: aligned
+  tag_id: 503
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 635.6909044276796
+  - 359.3848063017801
+  image_offset_px:
+  - -2.506178091851666
+  - 6.403116848655088
+  tag_pose_m:
+  - -0.0010074466836990504
+  - 0.002588042219107974
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.0010074466836990504
+  - -0.002588042219107974
+  camera_center_offset_from_tag_mm:
+  - 1.0074466836990505
+  - -2.588042219107974
+  camera_center_offset_from_tag_norm_mm: 2.777212874156668
+  tag_edge_yaw_error_deg: 0.1705885314880078
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - -1.009
+  - 2.579
+  image_center_offset_norm_mm: 2.769
+  calibrated_reference: null
+- seq: 8
+  stamp: 1797480816.3596997
+  ros_time: 1797480816.359703
+  stage: arrival
+  tag_id: 406
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 636.6719263400522
+  - 425.3258674931466
+  image_offset_px:
+  - -1.5251561794790405
+  - 72.34417804002157
+  tag_pose_m:
+  - -0.0006139329544994012
+  - 0.0291394579672141
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.0006139329544994012
+  - -0.0291394579672141
+  camera_center_offset_from_tag_mm:
+  - 0.6139329544994011
+  - -29.139457967214103
+  camera_center_offset_from_tag_norm_mm: 29.145924660158887
+  tag_edge_yaw_error_deg: 3.12262259905215
+  traveled_m: 0.49851004592286585
+  commanded_speed_at_stop_mps: 0.00964
+  direction: forward
+  stop_offset_px: -2.03
+  stop_target_x_px: 636.17
+  tag_offset_from_target_px: 0.5
+  stop_lead_px: 1.92
+  stop_lead_mm: 0.77
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.697
+  tag_age_s: 0.121
+  latency_comp_px: -3.22
+  tag_age_raw_s: 0.121
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: 3.123
+    dist_m: 0.203
+    stop_offset_px: -2.029
+    dpsi_deg: 3.074
+    limited: false
+    b_mm: 11.076
+  launch_ff_applied: true
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - -0.614
+  - 29.139
+  image_center_offset_norm_mm: 29.146
+  calibrated_reference: null
+- seq: 9
+  stamp: 1797480821.5116408
+  ros_time: 1797480821.5116444
+  stage: aligned
+  tag_id: 406
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 633.341442814893
+  - 354.0539104112215
+  image_offset_px:
+  - -4.855639704638293
+  - 1.0722209580965227
+  tag_pose_m:
+  - -0.001940828808899746
+  - 0.0004753705305683559
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.001940828808899746
+  - -0.0004753705305683559
+  camera_center_offset_from_tag_mm:
+  - 1.9408288088997458
+  - -0.4753705305683559
+  camera_center_offset_from_tag_norm_mm: 1.9981975895261326
+  tag_edge_yaw_error_deg: 0.05139501602053542
+  traveled_m: null
+  align_passes: 2
+  align_median_frames: 3
+  image_center_offset_mm:
+  - -1.955
+  - 0.432
+  image_center_offset_norm_mm: 2.002
+  calibrated_reference: null
+- seq: 10
+  stamp: 1797480834.1105142
+  ros_time: 1797480834.11052
+  stage: arrival
+  tag_id: 407
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 641.8219538250156
+  - 335.1020752431011
+  image_offset_px:
+  - 3.624871305484362
+  - -17.879614210023874
+  tag_pose_m:
+  - 0.0014591475812111626
+  - -0.007201716583949168
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.0014591475812111626
+  - 0.007201716583949168
+  camera_center_offset_from_tag_mm:
+  - -1.4591475812111625
+  - 7.201716583949168
+  camera_center_offset_from_tag_norm_mm: 7.348049633697561
+  tag_edge_yaw_error_deg: -0.009331178435687093
+  traveled_m: 0.498804479262945
+  commanded_speed_at_stop_mps: 0.03
+  direction: forward
+  stop_offset_px: 0.0
+  stop_target_x_px: 638.2
+  tag_offset_from_target_px: 3.62
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.462
+  tag_age_s: 0.11
+  latency_comp_px: -8.59
+  tag_age_raw_s: 0.11
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: 7.379
+    dist_m: 0.204
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: true
+  last_align_turn_sign: -1
+  image_center_offset_mm:
+  - 1.459
+  - -7.202
+  image_center_offset_norm_mm: 7.348
+  calibrated_reference: null
+- seq: 11
+  stamp: 1797480846.4670284
+  ros_time: 1797480846.467031
+  stage: arrival
+  tag_id: 408
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 642.2965484521557
+  - 340.43311406639873
+  image_offset_px:
+  - 4.099465932624412
+  - -12.54857538672627
+  tag_pose_m:
+  - 0.0016501898400630996
+  - -0.00505443139913264
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.0016501898400630996
+  - 0.00505443139913264
+  camera_center_offset_from_tag_mm:
+  - -1.6501898400630997
+  - 5.05443139913264
+  camera_center_offset_from_tag_norm_mm: 5.3169919387549776
+  tag_edge_yaw_error_deg: -0.02094252666745433
+  traveled_m: 0.5047852898685685
+  commanded_speed_at_stop_mps: 0.03
+  direction: forward
+  stop_offset_px: 0.0
+  stop_target_x_px: 638.2
+  tag_offset_from_target_px: 4.1
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.557
+  tag_age_s: 0.104
+  latency_comp_px: -7.91
+  tag_age_raw_s: 0.104
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: 4.307
+    dist_m: 0.206
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: false
+  last_align_turn_sign: 0
+  image_center_offset_mm:
+  - 1.65
+  - -5.054
+  image_center_offset_norm_mm: 5.317
+  calibrated_reference: null
+- seq: 12
+  stamp: 1797480858.6826508
+  ros_time: 1797480858.6826549
+  stage: arrival
+  tag_id: 409
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 642.2208961147983
+  - 336.9057352281548
+  image_offset_px:
+  - 4.023813595267029
+  - -16.07595422497019
+  tag_pose_m:
+  - 0.0016197369175273285
+  - -0.006475221712550632
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.0016197369175273285
+  - 0.006475221712550632
+  camera_center_offset_from_tag_mm:
+  - -1.6197369175273284
+  - 6.475221712550632
+  camera_center_offset_from_tag_norm_mm: 6.674731748069585
+  tag_edge_yaw_error_deg: 0.0077209827210111825
+  traveled_m: 0.5009890084623548
+  commanded_speed_at_stop_mps: 0.03
+  direction: forward
+  stop_offset_px: 0.0
+  stop_target_x_px: 638.2
+  tag_offset_from_target_px: 4.02
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.27
+  tag_age_s: 0.122
+  latency_comp_px: -8.3
+  tag_age_raw_s: 0.122
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: 7.901
+    dist_m: 0.205
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: false
+  last_align_turn_sign: 0
+  image_center_offset_mm:
+  - 1.62
+  - -6.475
+  image_center_offset_norm_mm: 6.675
+  calibrated_reference: null
+- seq: 13
+  stamp: 1797480870.8539348
+  ros_time: 1797480870.8539379
+  stage: arrival
+  tag_id: 410
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 641.7388178363669
+  - 342.3511054285616
+  image_offset_px:
+  - 3.541735316835684
+  - -10.630584024563404
+  tag_pose_m:
+  - 0.0014256822064364185
+  - -0.004281885076907428
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.0014256822064364185
+  - 0.004281885076907428
+  camera_center_offset_from_tag_mm:
+  - -1.4256822064364185
+  - 4.281885076907429
+  camera_center_offset_from_tag_norm_mm: 4.512993415194836
+  tag_edge_yaw_error_deg: 0.0015694586414127798
+  traveled_m: 0.49794159671719485
+  commanded_speed_at_stop_mps: 0.03
+  direction: forward
+  stop_offset_px: 0.0
+  stop_target_x_px: 638.2
+  tag_offset_from_target_px: 3.54
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.127
+  tag_age_s: 0.098
+  latency_comp_px: -8.4
+  tag_age_raw_s: 0.098
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: 5.582
+    dist_m: 0.203
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: false
+  last_align_turn_sign: 0
+  image_center_offset_mm:
+  - 1.426
+  - -4.282
+  image_center_offset_norm_mm: 4.513
+  calibrated_reference: null
+- seq: 14
+  stamp: 1797480892.268785
+  ros_time: 1797480892.2687886
+  stage: arrival
+  tag_id: 411
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 634.1066373558424
+  - 490.06512636451066
+  image_offset_px:
+  - -4.090445163688855
+  - 137.08343691138566
+  tag_pose_m:
+  - -0.001646558639928339
+  - 0.05521573616705892
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.001646558639928339
+  - -0.05521573616705892
+  camera_center_offset_from_tag_mm:
+  - 1.646558639928339
+  - -55.215736167058914
+  camera_center_offset_from_tag_norm_mm: 55.240281279379644
+  tag_edge_yaw_error_deg: 5.804645156913153
+  traveled_m: 0.4956945601874935
+  commanded_speed_at_stop_mps: 0.01404
+  direction: forward
+  stop_offset_px: -6.85
+  stop_target_x_px: 631.34
+  tag_offset_from_target_px: 2.76
+  stop_lead_px: 2.79
+  stop_lead_mm: 1.12
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 1.613
+  tag_age_s: 0.116
+  latency_comp_px: -3.99
+  tag_age_raw_s: 0.116
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: 5.741
+    dist_m: 0.202
+    stop_offset_px: -6.852
+    dpsi_deg: 4.534
+    limited: false
+    b_mm: 20.163
+  launch_ff_applied: false
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - -1.647
+  - 55.216
+  image_center_offset_norm_mm: 55.24
+  calibrated_reference: null
+- seq: 15
+  stamp: 1797480896.4524512
+  ros_time: 1797480896.4524534
+  stage: aligned
+  tag_id: 411
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 633.3307289965855
+  - 359.51974437207434
+  image_offset_px:
+  - -4.866353522945701
+  - 6.538054918949342
+  tag_pose_m:
+  - -0.0019577629947923596
+  - 0.0026441916161071576
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.0019577629947923596
+  - -0.0026441916161071576
+  camera_center_offset_from_tag_mm:
+  - 1.9577629947923596
+  - -2.6441916161071575
+  camera_center_offset_from_tag_norm_mm: 3.290073744837603
+  tag_edge_yaw_error_deg: 0.1440796545953873
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - -1.959
+  - 2.633
+  image_center_offset_norm_mm: 3.282
+  calibrated_reference: null
+- seq: 16
+  stamp: 1797480913.5309532
+  ros_time: 1797480913.5309556
+  stage: arrival
+  tag_id: 504
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 637.7960287405352
+  - 257.2101008057566
+  image_offset_px:
+  - -0.40105377899601535
+  - -95.77158864736839
+  tag_pose_m:
+  - -0.00016143929045763514
+  - -0.03857576735890825
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.00016143929045763514
+  - 0.03857576735890825
+  camera_center_offset_from_tag_mm:
+  - 0.16143929045763514
+  - 38.575767358908244
+  camera_center_offset_from_tag_norm_mm: 38.576105168525174
+  tag_edge_yaw_error_deg: -3.739275154771306
+  traveled_m: 0.3824794812024676
+  commanded_speed_at_stop_mps: 0.015
+  direction: forward
+  stop_offset_px: -2.87
+  stop_target_x_px: 635.33
+  tag_offset_from_target_px: 2.47
+  stop_lead_px: 2.99
+  stop_lead_mm: 1.2
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -1.148
+  tag_age_s: 0.119
+  latency_comp_px: -4.66
+  tag_age_raw_s: 0.119
+  steer_mode: aim_and_drive
+  reseat: false
+  via: false
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: -3.713
+    dist_m: 0.197
+    stop_offset_px: -2.868
+    dpsi_deg: -2.363
+    limited: false
+    b_mm: -12.75
+  launch_ff_applied: true
+  last_align_turn_sign: -1
+  image_center_offset_mm:
+  - -0.161
+  - -38.576
+  image_center_offset_norm_mm: 38.576
+  calibrated_reference: null
+- seq: 17
+  stamp: 1797480918.8171623
+  ros_time: 1797480918.8171651
+  stage: aligned
+  tag_id: 504
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 633.8192914789681
+  - 346.16609770106396
+  image_offset_px:
+  - -4.377791040563125
+  - -6.815591752061039
+  tag_pose_m:
+  - -0.0017556345350320172
+  - -0.0027504872944682573
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.0017556345350320172
+  - 0.0027504872944682573
+  camera_center_offset_from_tag_mm:
+  - 1.7556345350320173
+  - 2.7504872944682575
+  camera_center_offset_from_tag_norm_mm: 3.263040449891543
+  tag_edge_yaw_error_deg: -0.04958220701585958
+  traveled_m: null
+  align_passes: 2
+  align_median_frames: 3
+  image_center_offset_mm:
+  - -1.762
+  - -2.745
+  image_center_offset_norm_mm: 3.262
+  calibrated_reference: null
+- seq: 18
+  stamp: 1797480930.2037947
+  ros_time: 1797480930.2037983
+  stage: aligned
+  tag_id: 508
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 609.1796993834719
+  - 343.2982419288763
+  image_offset_px:
+  - -29.01738313605938
+  - -9.68344752424872
+  tag_pose_m:
+  - -0.011680592453585338
+  - -0.003866048782457918
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.011680592453585338
+  - 0.003866048782457918
+  camera_center_offset_from_tag_mm:
+  - 11.680592453585337
+  - 3.8660487824579177
+  camera_center_offset_from_tag_norm_mm: 12.303762564967641
+  tag_edge_yaw_error_deg: 0.12240705153723752
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - -11.681
+  - -3.9
+  image_center_offset_norm_mm: 12.315
+  calibrated_reference: null
+- seq: 19
+  stamp: 1797480956.0447419
+  ros_time: 1797480956.044746
+  stage: arrival
+  tag_id: 138
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 637.2305341620901
+  - 422.41655603718357
+  image_offset_px:
+  - -0.9665483574411837
+  - 69.43486658405857
+  tag_pose_m:
+  - -0.0003890722122327964
+  - 0.027967618557584357
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.0003890722122327964
+  - -0.027967618557584357
+  camera_center_offset_from_tag_mm:
+  - 0.3890722122327964
+  - -27.967618557584355
+  camera_center_offset_from_tag_norm_mm: 27.970324720475958
+  tag_edge_yaw_error_deg: 3.0513953354577126
+  traveled_m: 0.6077406378067638
+  commanded_speed_at_stop_mps: 0.01
+  direction: forward
+  stop_offset_px: -1.98
+  stop_target_x_px: 636.21
+  tag_offset_from_target_px: 1.02
+  stop_lead_px: 1.99
+  stop_lead_mm: 0.8
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.731
+  tag_age_s: 0.11
+  latency_comp_px: -2.71
+  tag_age_raw_s: 0.11
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: 3.088
+    dist_m: 0.204
+    stop_offset_px: -1.983
+    dpsi_deg: 2.691
+    limited: false
+    b_mm: 10.963
+  launch_ff_applied: true
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - -0.389
+  - 27.968
+  image_center_offset_norm_mm: 27.97
+  calibrated_reference: null
+- seq: 20
+  stamp: 1797480959.8525822
+  ros_time: 1797480959.8525887
+  stage: aligned
+  tag_id: 138
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 634.053097334903
+  - 354.83328236939786
+  image_offset_px:
+  - -4.143985184628264
+  - 1.851592916272864
+  tag_pose_m:
+  - -0.0016681105201105054
+  - 0.0007458017413132577
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.0016681105201105054
+  - -0.0007458017413132577
+  camera_center_offset_from_tag_mm:
+  - 1.6681105201105055
+  - -0.7458017413132577
+  camera_center_offset_from_tag_norm_mm: 1.8272418954941976
+  tag_edge_yaw_error_deg: 0.16263765787961404
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - -1.668
+  - 0.746
+  image_center_offset_norm_mm: 1.827
+  calibrated_reference: null
+- seq: 21
+  stamp: 1797480971.4427266
+  ros_time: 1797480971.4427297
+  stage: arrival
+  tag_id: 139
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 640.1458553443439
+  - 339.56681354747235
+  image_offset_px:
+  - 1.948772824812636
+  - -13.41487590565265
+  tag_pose_m:
+  - 0.0007844546506666451
+  - -0.005403367944437876
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.0007844546506666451
+  - 0.005403367944437876
+  camera_center_offset_from_tag_mm:
+  - -0.7844546506666451
+  - 5.403367944437876
+  camera_center_offset_from_tag_norm_mm: 5.460014124700717
+  tag_edge_yaw_error_deg: -0.002754083403786467
+  traveled_m: 0.39865198331386886
+  commanded_speed_at_stop_mps: 0.03
+  direction: forward
+  stop_offset_px: 0.0
+  stop_target_x_px: 638.2
+  tag_offset_from_target_px: 1.95
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.392
+  tag_age_s: 0.112
+  latency_comp_px: -7.46
+  tag_age_raw_s: 0.112
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: 4.569
+    dist_m: 0.205
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: true
+  last_align_turn_sign: -1
+  image_center_offset_mm:
+  - 0.784
+  - -5.403
+  image_center_offset_norm_mm: 5.46
+  calibrated_reference: null
+- seq: 22
+  stamp: 1797480982.480326
+  ros_time: 1797480982.480329
+  stage: arrival
+  tag_id: 140
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 642.5959022812885
+  - 349.4123204921821
+  image_offset_px:
+  - 4.398819761757295
+  - -3.5693689609428816
+  tag_pose_m:
+  - 0.0017706910603532073
+  - -0.0014377034838841478
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.0017706910603532073
+  - 0.0014377034838841478
+  camera_center_offset_from_tag_mm:
+  - -1.7706910603532073
+  - 1.4377034838841478
+  camera_center_offset_from_tag_norm_mm: 2.2808634634250646
+  tag_edge_yaw_error_deg: -0.027458883776887433
+  traveled_m: 0.3985263267172336
+  commanded_speed_at_stop_mps: 0.03
+  direction: forward
+  stop_offset_px: 0.0
+  stop_target_x_px: 638.2
+  tag_offset_from_target_px: 4.4
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.733
+  tag_age_s: 0.121
+  latency_comp_px: -8.96
+  tag_age_raw_s: 0.121
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: 0.494
+    dist_m: 0.204
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: false
+  last_align_turn_sign: 0
+  image_center_offset_mm:
+  - 1.771
+  - -1.438
+  image_center_offset_norm_mm: 2.281
+  calibrated_reference: null
+- seq: 23
+  stamp: 1797480997.59378
+  ros_time: 1797480997.593784
+  stage: arrival
+  tag_id: 141
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 640.069435420302
+  - 345.34033845015875
+  image_offset_px:
+  - 1.8723529007708066
+  - -7.641351002966246
+  tag_pose_m:
+  - 0.0007536927455051891
+  - -0.0030778541189656473
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.0007536927455051891
+  - 0.0030778541189656473
+  camera_center_offset_from_tag_mm:
+  - -0.753692745505189
+  - 3.0778541189656474
+  camera_center_offset_from_tag_norm_mm: 3.168791367739592
+  tag_edge_yaw_error_deg: -0.42057469860829144
+  traveled_m: 0.3974677566720709
+  commanded_speed_at_stop_mps: 0.01501
+  direction: forward
+  stop_offset_px: -0.03
+  stop_target_x_px: 638.16
+  tag_offset_from_target_px: 1.91
+  stop_lead_px: 2.98
+  stop_lead_mm: 1.2
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.338
+  tag_age_s: 0.105
+  latency_comp_px: -3.63
+  tag_age_raw_s: 0.105
+  steer_mode: aim_and_drive
+  reseat: false
+  via: false
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: -0.406
+    dist_m: 0.203
+    stop_offset_px: -0.034
+    dpsi_deg: -0.12
+    limited: false
+    b_mm: -1.866
+  launch_ff_applied: false
+  last_align_turn_sign: 0
+  image_center_offset_mm:
+  - 0.754
+  - -3.078
+  image_center_offset_norm_mm: 3.169
+  calibrated_reference: null
+- seq: 24
+  stamp: 1797481001.4976394
+  ros_time: 1797481001.4976447
+  stage: aligned
+  tag_id: 141
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 636.5968613540181
+  - 353.3389770723448
+  image_offset_px:
+  - -1.600221165513176
+  - 0.3572876192197896
+  tag_pose_m:
+  - -0.0006484057846566411
+  - 0.00014391161589673765
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.0006484057846566411
+  - -0.00014391161589673765
+  camera_center_offset_from_tag_mm:
+  - 0.6484057846566411
+  - -0.14391161589673765
+  camera_center_offset_from_tag_norm_mm: 0.6641841723243671
+  tag_edge_yaw_error_deg: -0.1616811266930256
+  traveled_m: null
+  align_passes: 2
+  align_median_frames: 3
+  image_center_offset_mm:
+  - -0.644
+  - 0.144
+  image_center_offset_norm_mm: 0.66
+  calibrated_reference: null
+- seq: 25
+  stamp: 1797481023.894109
+  ros_time: 1797481023.8941133
+  stage: aligned
+  tag_id: 141
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 636.270035983675
+  - 354.884673912725
+  image_offset_px:
+  - -1.9270465358562205
+  - 1.9029844596000203
+  tag_pose_m:
+  - -0.0007832867154055795
+  - 0.0007645603023021326
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.0007832867154055795
+  - -0.0007645603023021326
+  camera_center_offset_from_tag_mm:
+  - 0.7832867154055795
+  - -0.7645603023021326
+  camera_center_offset_from_tag_norm_mm: 1.094573220203742
+  tag_edge_yaw_error_deg: -0.11798785524929656
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - -0.776
+  - 0.767
+  image_center_offset_norm_mm: 1.091
+  calibrated_reference: null
+- seq: 26
+  stamp: 1797481037.3921773
+  ros_time: 1797481037.3921804
+  stage: arrival
+  tag_id: 140
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1034.0288352459502
+  - 341.1741614437164
+  image_offset_px:
+  - 395.8317527264189
+  - -11.8075280094086
+  tag_pose_m:
+  - 0.15933722769232292
+  - -0.0047559454740991654
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.15933722769232292
+  - 0.0047559454740991654
+  camera_center_offset_from_tag_mm:
+  - -159.33722769232293
+  - 4.755945474099166
+  camera_center_offset_from_tag_norm_mm: 159.40819033546478
+  tag_edge_yaw_error_deg: -0.13312325326347718
+  traveled_m: 0.5606313853347142
+  commanded_speed_at_stop_mps: 0.03
+  direction: backward
+  stop_offset_px: 400.0
+  stop_target_x_px: 1038.2
+  tag_offset_from_target_px: -4.17
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.531
+  tag_age_s: 0.116
+  latency_comp_px: 8.53
+  tag_age_raw_s: 0.116
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: 2.71
+    dist_m: 0.181
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: true
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - 159.337
+  - -4.756
+  image_center_offset_norm_mm: 159.408
+  calibrated_reference: null
+- seq: 27
+  stamp: 1797481059.6245008
+  ros_time: 1797481059.6245031
+  stage: arrival
+  tag_id: 139
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1031.7324670845617
+  - 206.08885421134977
+  image_offset_px:
+  - 393.5353845650304
+  - -146.89283524177523
+  tag_pose_m:
+  - 0.15841285279294628
+  - -0.059166856465556424
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.15841285279294628
+  - 0.059166856465556424
+  camera_center_offset_from_tag_mm:
+  - -158.4128527929463
+  - 59.16685646555642
+  camera_center_offset_from_tag_norm_mm: 169.10159323322603
+  tag_edge_yaw_error_deg: -4.860450184520445
+  traveled_m: 0.40165686444462667
+  commanded_speed_at_stop_mps: 0.01
+  direction: backward
+  stop_offset_px: 393.86
+  stop_target_x_px: 1032.06
+  tag_offset_from_target_px: -0.33
+  stop_lead_px: 1.99
+  stop_lead_mm: 0.8
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.763
+  tag_age_s: 0.121
+  latency_comp_px: 3.48
+  tag_age_raw_s: 0.121
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: -4.777
+    dist_m: 0.177
+    stop_offset_px: 393.863
+    dpsi_deg: -5.608
+    limited: false
+    b_mm: 14.772
+  launch_ff_applied: false
+  last_align_turn_sign: -1
+  image_center_offset_mm:
+  - 158.413
+  - -59.167
+  image_center_offset_norm_mm: 169.102
+  calibrated_reference: null
+- seq: 28
+  stamp: 1797481065.066787
+  ros_time: 1797481065.0667908
+  stage: aligned
+  tag_id: 139
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1046.0065833236831
+  - 354.0133229497139
+  image_offset_px:
+  - 407.80950080415187
+  - 1.0316334965888814
+  tag_pose_m:
+  - 0.1641464221041537
+  - 0.0004133543323859226
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.1641464221041537
+  - -0.0004133543323859226
+  camera_center_offset_from_tag_mm:
+  - -164.1464221041537
+  - -0.4133543323859226
+  camera_center_offset_from_tag_norm_mm: 164.1469425587912
+  tag_edge_yaw_error_deg: -0.09519793951713496
+  traveled_m: null
+  align_passes: 2
+  align_median_frames: 3
+  image_center_offset_mm:
+  - 164.159
+  - 0.416
+  image_center_offset_norm_mm: 164.159
+  calibrated_reference: null
+- seq: 29
+  stamp: 1797481076.548646
+  ros_time: 1797481076.5486507
+  stage: arrival
+  tag_id: 138
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1034.4288202285059
+  - 361.817343013045
+  image_offset_px:
+  - 396.2317377089746
+  - 8.83565355991999
+  tag_pose_m:
+  - 0.15949823675185396
+  - 0.0035589063625786396
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.15949823675185396
+  - -0.0035589063625786396
+  camera_center_offset_from_tag_mm:
+  - -159.49823675185397
+  - -3.5589063625786395
+  camera_center_offset_from_tag_norm_mm: 159.53793699759333
+  tag_edge_yaw_error_deg: 0.03093198606616454
+  traveled_m: 0.39616416711746133
+  commanded_speed_at_stop_mps: 0.03
+  direction: backward
+  stop_offset_px: 400.0
+  stop_target_x_px: 1038.2
+  tag_offset_from_target_px: -3.77
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.361
+  tag_age_s: 0.116
+  latency_comp_px: 7.58
+  tag_age_raw_s: 0.116
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: -2.274
+    dist_m: 0.181
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: true
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - 159.498
+  - 3.559
+  image_center_offset_norm_mm: 159.538
+  calibrated_reference: null
+- seq: 30
+  stamp: 1797481089.83517
+  ros_time: 1797481089.8351755
+  stage: arrival
+  tag_id: 508
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 635.8319633419819
+  - 369.3920680987004
+  image_offset_px:
+  - -2.3651191775493317
+  - 16.410378645575406
+  tag_pose_m:
+  - -0.000952049779526202
+  - 0.006609924277586976
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.000952049779526202
+  - -0.006609924277586976
+  camera_center_offset_from_tag_mm:
+  - 0.952049779526202
+  - -6.609924277586976
+  camera_center_offset_from_tag_norm_mm: 6.678135798119832
+  tag_edge_yaw_error_deg: -0.24776918337499865
+  traveled_m: 0.4527861931371195
+  commanded_speed_at_stop_mps: 0.015
+  direction: backward
+  stop_offset_px: 0.0
+  stop_target_x_px: 638.2
+  tag_offset_from_target_px: -2.37
+  stop_lead_px: 2.98
+  stop_lead_mm: 1.2
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.312
+  tag_age_s: 0.106
+  latency_comp_px: 3.86
+  tag_age_raw_s: 0.106
+  steer_mode: aim_and_drive
+  reseat: false
+  via: false
+  via_passed: false
+  via_fast: false
+  aim: null
+  launch_ff_applied: false
+  last_align_turn_sign: 0
+  image_center_offset_mm:
+  - -0.952
+  - 6.61
+  image_center_offset_norm_mm: 6.678
+  calibrated_reference: null
+- seq: 31
+  stamp: 1797481091.2074742
+  ros_time: 1797481091.207478
+  stage: aligned
+  tag_id: 508
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 639.3959533064639
+  - 371.9994953574036
+  image_offset_px:
+  - 1.1988707869326163
+  - 19.01780590427859
+  tag_pose_m:
+  - 0.0004784438208193862
+  - 0.00766016797467504
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.0004784438208193862
+  - -0.00766016797467504
+  camera_center_offset_from_tag_mm:
+  - -0.4784438208193862
+  - -7.66016797467504
+  camera_center_offset_from_tag_norm_mm: 7.675094910808423
+  tag_edge_yaw_error_deg: -0.04772222475635601
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - 0.483
+  - 7.66
+  image_center_offset_norm_mm: 7.675
+  calibrated_reference: null
+- seq: 32
+  stamp: 1797481102.705885
+  ros_time: 1797481102.7058911
+  stage: aligned
+  tag_id: 504
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 605.4362934931818
+  - 377.29977850739056
+  image_offset_px:
+  - -32.76078902634947
+  - 24.318089054265556
+  tag_pose_m:
+  - -0.01318745468123029
+  - 0.009788990456975701
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.01318745468123029
+  - -0.009788990456975701
+  camera_center_offset_from_tag_mm:
+  - 13.18745468123029
+  - -9.788990456975702
+  camera_center_offset_from_tag_norm_mm: 16.423559149473785
+  tag_edge_yaw_error_deg: -0.18000951386716224
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - -13.187
+  - 9.795
+  image_center_offset_norm_mm: 16.427
+  calibrated_reference: null
+- seq: 33
+  stamp: 1797481115.4492753
+  ros_time: 1797481115.449278
+  stage: arrival
+  tag_id: 411
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1036.0306180864006
+  - 340.2869775071941
+  image_offset_px:
+  - 397.8335355668694
+  - -12.69471194593092
+  tag_pose_m:
+  - 0.1601430208760241
+  - -0.005113293635732553
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.1601430208760241
+  - 0.005113293635732553
+  camera_center_offset_from_tag_mm:
+  - -160.1430208760241
+  - 5.113293635732553
+  camera_center_offset_from_tag_norm_mm: 160.22463264774214
+  tag_edge_yaw_error_deg: 0.06748760191888437
+  traveled_m: 0.5600511472877562
+  commanded_speed_at_stop_mps: 0.03
+  direction: backward
+  stop_offset_px: 400.0
+  stop_target_x_px: 1038.2
+  tag_offset_from_target_px: -2.17
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 1.71
+  tag_age_s: 0.163
+  latency_comp_px: 11.9
+  tag_age_raw_s: 0.163
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: 3.34
+    dist_m: 0.18
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: true
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - 160.143
+  - -5.113
+  image_center_offset_norm_mm: 160.225
+  calibrated_reference: null
+- seq: 34
+  stamp: 1797481138.2371905
+  ros_time: 1797481138.2371945
+  stage: arrival
+  tag_id: 410
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1029.268910028361
+  - 508.92560252695
+  image_offset_px:
+  - 391.07182750882976
+  - 155.943913073825
+  tag_pose_m:
+  - 0.15742117805009623
+  - 0.06281253341137907
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.15742117805009623
+  - -0.06281253341137907
+  camera_center_offset_from_tag_mm:
+  - -157.42117805009622
+  - -62.81253341137907
+  camera_center_offset_from_tag_norm_mm: 169.48994557859677
+  tag_edge_yaw_error_deg: 5.115052463923178
+  traveled_m: 0.49359605948657936
+  commanded_speed_at_stop_mps: 0.01422
+  direction: backward
+  stop_offset_px: 393.19
+  stop_target_x_px: 1031.39
+  tag_offset_from_target_px: -2.12
+  stop_lead_px: 2.83
+  stop_lead_mm: 1.14
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -1.484
+  tag_age_s: 0.124
+  latency_comp_px: 4.3
+  tag_age_raw_s: 0.124
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: 5.033
+    dist_m: 0.179
+    stop_offset_px: 393.19
+    dpsi_deg: 6.21
+    limited: false
+    b_mm: -15.675
+  launch_ff_applied: false
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - 157.421
+  - 62.813
+  image_center_offset_norm_mm: 169.49
+  calibrated_reference: null
+- seq: 35
+  stamp: 1797481142.4897945
+  ros_time: 1797481142.4897983
+  stage: aligned
+  tag_id: 410
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1045.236636609368
+  - 354.4496762384815
+  image_offset_px:
+  - 407.03955408983666
+  - 1.4679867853565156
+  tag_pose_m:
+  - 0.1638374984964804
+  - 0.0006095436157327952
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.1638374984964804
+  - -0.0006095436157327952
+  camera_center_offset_from_tag_mm:
+  - -163.8374984964804
+  - -0.6095436157327951
+  camera_center_offset_from_tag_norm_mm: 163.83863237040188
+  tag_edge_yaw_error_deg: 0.14560245694619312
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - 163.849
+  - 0.591
+  image_center_offset_norm_mm: 163.85
+  calibrated_reference: null
+- seq: 36
+  stamp: 1797481155.1764405
+  ros_time: 1797481155.1764429
+  stage: arrival
+  tag_id: 409
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1034.2514999298405
+  - 339.53125408292544
+  image_offset_px:
+  - 396.05441741030927
+  - -13.450435370199557
+  tag_pose_m:
+  - 0.15942685863575196
+  - -0.005417690914863053
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.15942685863575196
+  - 0.005417690914863053
+  camera_center_offset_from_tag_mm:
+  - -159.42685863575196
+  - 5.417690914863052
+  camera_center_offset_from_tag_norm_mm: 159.51888486731917
+  tag_edge_yaw_error_deg: -0.007020499710549188
+  traveled_m: 0.49589050960843933
+  commanded_speed_at_stop_mps: 0.03
+  direction: backward
+  stop_offset_px: 400.0
+  stop_target_x_px: 1038.2
+  tag_offset_from_target_px: -3.95
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.498
+  tag_age_s: 0.105
+  latency_comp_px: 8.27
+  tag_age_raw_s: 0.105
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: 4.897
+    dist_m: 0.182
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: true
+  last_align_turn_sign: -1
+  image_center_offset_mm:
+  - 159.427
+  - -5.418
+  image_center_offset_norm_mm: 159.519
+  calibrated_reference: null
+- seq: 37
+  stamp: 1797481167.4905422
+  ros_time: 1797481167.490548
+  stage: arrival
+  tag_id: 408
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1036.0979543398576
+  - 339.40859689050615
+  image_offset_px:
+  - 397.9008718203263
+  - -13.573092562618854
+  tag_pose_m:
+  - 0.1601701262607617
+  - -0.005467095914680737
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.1601701262607617
+  - 0.005467095914680737
+  camera_center_offset_from_tag_mm:
+  - -160.17012626076172
+  - 5.467095914680737
+  camera_center_offset_from_tag_norm_mm: 160.2634034461039
+  tag_edge_yaw_error_deg: 0.021511233371782623
+  traveled_m: 0.49896013645358367
+  commanded_speed_at_stop_mps: 0.03
+  direction: backward
+  stop_offset_px: 400.0
+  stop_target_x_px: 1038.2
+  tag_offset_from_target_px: -2.1
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.272
+  tag_age_s: 0.114
+  latency_comp_px: 8.78
+  tag_age_raw_s: 0.114
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: 5.507
+    dist_m: 0.182
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: false
+  last_align_turn_sign: 0
+  image_center_offset_mm:
+  - 160.17
+  - -5.467
+  image_center_offset_norm_mm: 160.263
+  calibrated_reference: null
+- seq: 38
+  stamp: 1797481191.054517
+  ros_time: 1797481191.05452
+  stage: arrival
+  tag_id: 407
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1028.2033558940848
+  - 188.69084613120327
+  image_offset_px:
+  - 390.00627337455353
+  - -164.29084332192173
+  tag_pose_m:
+  - 0.15699225227407593
+  - -0.06617458727264666
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.15699225227407593
+  - 0.06617458727264666
+  camera_center_offset_from_tag_mm:
+  - -156.99225227407592
+  - 66.17458727264666
+  camera_center_offset_from_tag_norm_mm: 170.36913826979412
+  tag_edge_yaw_error_deg: -5.321110601103413
+  traveled_m: 0.4989200707251886
+  commanded_speed_at_stop_mps: 0.01323
+  direction: backward
+  stop_offset_px: 392.47
+  stop_target_x_px: 1030.67
+  tag_offset_from_target_px: -2.46
+  stop_lead_px: 2.63
+  stop_lead_mm: 1.06
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.616
+  tag_age_s: 0.122
+  latency_comp_px: 4.04
+  tag_age_raw_s: 0.122
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: -5.292
+    dist_m: 0.179
+    stop_offset_px: 392.471
+    dpsi_deg: -6.016
+    limited: false
+    b_mm: 16.483
+  launch_ff_applied: false
+  last_align_turn_sign: -1
+  image_center_offset_mm:
+  - 156.992
+  - -66.175
+  image_center_offset_norm_mm: 170.369
+  calibrated_reference: null
+- seq: 39
+  stamp: 1797481195.6293707
+  ros_time: 1797481195.6293745
+  stage: aligned
+  tag_id: 407
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1044.2850201573115
+  - 349.5260378931318
+  image_offset_px:
+  - 406.0879376377802
+  - -3.455651559993214
+  tag_pose_m:
+  - 0.1634657294085701
+  - -0.001416879161685509
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.1634657294085701
+  - 0.001416879161685509
+  camera_center_offset_from_tag_mm:
+  - -163.4657294085701
+  - 1.416879161685509
+  camera_center_offset_from_tag_norm_mm: 163.4718698664534
+  tag_edge_yaw_error_deg: -0.16884434013972793
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - 163.466
+  - -1.392
+  image_center_offset_norm_mm: 163.472
+  calibrated_reference: null
+- seq: 40
+  stamp: 1797481208.3342202
+  ros_time: 1797481208.334223
+  stage: arrival
+  tag_id: 406
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1032.5812492866871
+  - 360.84889325675135
+  image_offset_px:
+  - 394.3841667671559
+  - 7.867203803626353
+  tag_pose_m:
+  - 0.15875451968063212
+  - 0.0031688252015035128
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.15875451968063212
+  - -0.0031688252015035128
+  camera_center_offset_from_tag_mm:
+  - -158.75451968063211
+  - -3.168825201503513
+  camera_center_offset_from_tag_norm_mm: 158.78614225487655
+  tag_edge_yaw_error_deg: 0.02237362135426224
+  traveled_m: 0.49816439468297824
+  commanded_speed_at_stop_mps: 0.03
+  direction: backward
+  stop_offset_px: 400.0
+  stop_target_x_px: 1038.2
+  tag_offset_from_target_px: -5.62
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.446
+  tag_age_s: 0.107
+  latency_comp_px: 8.55
+  tag_age_raw_s: 0.107
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: -2.893
+    dist_m: 0.182
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: true
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - 158.755
+  - 3.169
+  image_center_offset_norm_mm: 158.786
+  calibrated_reference: null
+- seq: 41
+  stamp: 1797481221.7098017
+  ros_time: 1797481221.7098048
+  stage: arrival
+  tag_id: 503
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 636.4153174522303
+  - 382.52943823754254
+  image_offset_px:
+  - -1.7817650673009666
+  - 29.547748784417536
+  tag_pose_m:
+  - -0.0007172277217966845
+  - 0.011901515879453607
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.0007172277217966845
+  - -0.011901515879453607
+  camera_center_offset_from_tag_mm:
+  - 0.7172277217966845
+  - -11.901515879453607
+  camera_center_offset_from_tag_norm_mm: 11.923107641625988
+  tag_edge_yaw_error_deg: -0.1799480865671228
+  traveled_m: 0.3323941596795168
+  commanded_speed_at_stop_mps: 0.015
+  direction: backward
+  stop_offset_px: 0.0
+  stop_target_x_px: 638.2
+  tag_offset_from_target_px: -1.78
+  stop_lead_px: 2.99
+  stop_lead_mm: 1.2
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.271
+  tag_age_s: 0.122
+  latency_comp_px: 5.5
+  tag_age_raw_s: 0.122
+  steer_mode: aim_and_drive
+  reseat: false
+  via: false
+  via_passed: false
+  via_fast: false
+  aim: null
+  launch_ff_applied: false
+  last_align_turn_sign: 0
+  image_center_offset_mm:
+  - -0.717
+  - 11.902
+  image_center_offset_norm_mm: 11.923
+  calibrated_reference: null
+- seq: 42
+  stamp: 1797481223.1029112
+  ros_time: 1797481223.1029146
+  stage: aligned
+  tag_id: 503
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 639.1341538772809
+  - 384.86497276869767
+  image_offset_px:
+  - 0.9370713577496872
+  - 31.88328331557267
+  tag_pose_m:
+  - 0.000392349743890976
+  - 0.012842244105903601
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.000392349743890976
+  - -0.012842244105903601
+  camera_center_offset_from_tag_mm:
+  - -0.392349743890976
+  - -12.842244105903601
+  camera_center_offset_from_tag_norm_mm: 12.848236143422454
+  tag_edge_yaw_error_deg: 0.02062287105826499
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - 0.377
+  - 12.842
+  image_center_offset_norm_mm: 12.848
+  calibrated_reference: null
+- seq: 43
+  stamp: 1797481237.430548
+  ros_time: 1797481237.4305508
+  stage: arrival
+  tag_id: 502
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 636.386013274494
+  - 398.4705888049594
+  image_offset_px:
+  - -1.811069245037288
+  - 45.48889935183439
+  tag_pose_m:
+  - -0.0007290237599066824
+  - 0.018322440126478698
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.0007290237599066824
+  - -0.018322440126478698
+  camera_center_offset_from_tag_mm:
+  - 0.7290237599066823
+  - -18.322440126478696
+  camera_center_offset_from_tag_norm_mm: 18.33693779863217
+  tag_edge_yaw_error_deg: -0.011913344500143808
+  traveled_m: 0.4988841799600271
+  commanded_speed_at_stop_mps: 0.015
+  direction: backward
+  stop_offset_px: 0.0
+  stop_target_x_px: 638.2
+  tag_offset_from_target_px: -1.81
+  stop_lead_px: 2.98
+  stop_lead_mm: 1.2
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.389
+  tag_age_s: 0.11
+  latency_comp_px: 4.13
+  tag_age_raw_s: 0.11
+  steer_mode: aim_and_drive
+  reseat: false
+  via: false
+  via_passed: false
+  via_fast: false
+  aim: null
+  launch_ff_applied: true
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - -0.729
+  - 18.322
+  image_center_offset_norm_mm: 18.337
+  calibrated_reference: null
+- seq: 44
+  stamp: 1797481238.71117
+  ros_time: 1797481238.711172
+  stage: aligned
+  tag_id: 502
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 639.0673363436129
+  - 397.8672918282223
+  image_offset_px:
+  - 0.8702538240816011
+  - 44.88560237509728
+  tag_pose_m:
+  - 0.00036823773210509805
+  - 0.018079438583415312
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.00036823773210509805
+  - -0.018079438583415312
+  camera_center_offset_from_tag_mm:
+  - -0.368237732105098
+  - -18.079438583415314
+  camera_center_offset_from_tag_norm_mm: 18.08318828411716
+  tag_edge_yaw_error_deg: 0.047529301363780974
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - 0.35
+  - 18.079
+  image_center_offset_norm_mm: 18.083
+  calibrated_reference: null
+- seq: 45
+  stamp: 1797481259.546693
+  ros_time: 1797481259.5467
+  stage: arrival
+  tag_id: 405
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1031.603345339143
+  - 480.79868760872523
+  image_offset_px:
+  - 393.4062628196118
+  - 127.81699815560023
+  tag_pose_m:
+  - 0.15836087641457827
+  - 0.05148331415404501
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.15836087641457827
+  - -0.05148331415404501
+  camera_center_offset_from_tag_mm:
+  - -158.36087641457829
+  - -51.48331415404501
+  camera_center_offset_from_tag_norm_mm: 166.51936468494412
+  tag_edge_yaw_error_deg: 4.010517074964611
+  traveled_m: 0.5506852079939909
+  commanded_speed_at_stop_mps: 0.015
+  direction: backward
+  stop_offset_px: 395.55
+  stop_target_x_px: 1033.74
+  tag_offset_from_target_px: -2.14
+  stop_lead_px: 2.98
+  stop_lead_mm: 1.2
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.753
+  tag_age_s: 0.13
+  latency_comp_px: 4.77
+  tag_age_raw_s: 0.13
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: 4.069
+    dist_m: 0.177
+    stop_offset_px: 395.548
+    dpsi_deg: 3.242
+    limited: false
+    b_mm: -12.576
+  launch_ff_applied: true
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - 158.361
+  - 51.483
+  image_center_offset_norm_mm: 166.519
+  calibrated_reference: null
+- seq: 46
+  stamp: 1797481263.8913639
+  ros_time: 1797481263.8913703
+  stage: aligned
+  tag_id: 405
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1044.3567091266495
+  - 357.3926065473494
+  image_offset_px:
+  - 406.1596266071183
+  - 4.410917094224374
+  tag_pose_m:
+  - 0.16348713505680978
+  - 0.001787651233847006
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.16348713505680978
+  - -0.001787651233847006
+  camera_center_offset_from_tag_mm:
+  - -163.4871350568098
+  - -1.7876512338470059
+  camera_center_offset_from_tag_norm_mm: 163.4969083072137
+  tag_edge_yaw_error_deg: 0.14290923581003767
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - 163.495
+  - 1.777
+  image_center_offset_norm_mm: 163.504
+  calibrated_reference: null
+- seq: 47
+  stamp: 1797481285.7065935
+  ros_time: 1797481285.7065966
+  stage: arrival
+  tag_id: 404
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1033.9407290079769
+  - 445.5438242635148
+  image_offset_px:
+  - 395.7436464884456
+  - 92.56213481038981
+  tag_pose_m:
+  - 0.15930176160451065
+  - 0.03728303382161357
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.15930176160451065
+  - -0.03728303382161357
+  camera_center_offset_from_tag_mm:
+  - -159.30176160451066
+  - -37.28303382161357
+  camera_center_offset_from_tag_norm_mm: 163.6064664407979
+  tag_edge_yaw_error_deg: 2.8746897995983147
+  traveled_m: 0.49724955601165005
+  commanded_speed_at_stop_mps: 0.01349
+  direction: backward
+  stop_offset_px: 397.8
+  stop_target_x_px: 1036.0
+  tag_offset_from_target_px: -2.06
+  stop_lead_px: 2.68
+  stop_lead_mm: 1.08
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.539
+  tag_age_s: 0.134
+  latency_comp_px: 5.0
+  tag_age_raw_s: 0.134
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: 2.857
+    dist_m: 0.179
+    stop_offset_px: 397.804
+    dpsi_deg: 3.155
+    limited: false
+    b_mm: -8.939
+  launch_ff_applied: true
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - 159.302
+  - 37.283
+  image_center_offset_norm_mm: 163.606
+  calibrated_reference: null
+- seq: 48
+  stamp: 1797481289.5069327
+  ros_time: 1797481289.506936
+  stage: aligned
+  tag_id: 404
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1041.606632782445
+  - 361.06904501258305
+  image_offset_px:
+  - 403.40955026291385
+  - 8.087355559458047
+  tag_pose_m:
+  - 0.1623661903319874
+  - 0.0032668911837377326
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.1623661903319874
+  - -0.0032668911837377326
+  camera_center_offset_from_tag_mm:
+  - -162.3661903319874
+  - -3.2668911837377324
+  camera_center_offset_from_tag_norm_mm: 162.39905277103543
+  tag_edge_yaw_error_deg: 0.1977067783235782
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - 162.388
+  - 3.257
+  image_center_offset_norm_mm: 162.42
+  calibrated_reference: null
+- seq: 49
+  stamp: 1797481311.7581098
+  ros_time: 1797481311.7581122
+  stage: arrival
+  tag_id: 403
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1031.9191777654487
+  - 234.79664624538952
+  image_offset_px:
+  - 393.72209524591744
+  - -118.18504320773548
+  tag_pose_m:
+  - 0.15848801089248782
+  - -0.047603666144358105
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.15848801089248782
+  - 0.047603666144358105
+  camera_center_offset_from_tag_mm:
+  - -158.4880108924878
+  - 47.60366614435811
+  camera_center_offset_from_tag_norm_mm: 165.48280462646514
+  tag_edge_yaw_error_deg: -3.8498383515299963
+  traveled_m: 0.4978441133390298
+  commanded_speed_at_stop_mps: 0.01356
+  direction: backward
+  stop_offset_px: 396.1
+  stop_target_x_px: 1034.3
+  tag_offset_from_target_px: -2.38
+  stop_lead_px: 2.7
+  stop_lead_mm: 1.08
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.723
+  tag_age_s: 0.124
+  latency_comp_px: 4.2
+  tag_age_raw_s: 0.124
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: -3.807
+    dist_m: 0.178
+    stop_offset_px: 396.103
+    dpsi_deg: -4.523
+    limited: false
+    b_mm: 11.805
+  launch_ff_applied: true
+  last_align_turn_sign: -1
+  image_center_offset_mm:
+  - 158.488
+  - -47.604
+  image_center_offset_norm_mm: 165.483
+  calibrated_reference: null
+- seq: 50
+  stamp: 1797481317.1317554
+  ros_time: 1797481317.1317577
+  stage: aligned
+  tag_id: 403
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1043.8816707358155
+  - 350.2807448421074
+  image_offset_px:
+  - 405.6845882162843
+  - -2.700944611017576
+  tag_pose_m:
+  - 0.16330336603531928
+  - -0.0011129610512833992
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.16330336603531928
+  - 0.0011129610512833992
+  camera_center_offset_from_tag_mm:
+  - -163.30336603531927
+  - 1.1129610512833992
+  camera_center_offset_from_tag_norm_mm: 163.30715857171464
+  tag_edge_yaw_error_deg: -0.07501262989451618
+  traveled_m: null
+  align_passes: 2
+  align_median_frames: 3
+  image_center_offset_mm:
+  - 163.303
+  - -1.088
+  image_center_offset_norm_mm: 163.307
+  calibrated_reference: null
+- seq: 51
+  stamp: 1797481329.7481933
+  ros_time: 1797481329.7481961
+  stage: arrival
+  tag_id: 402
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1032.9175302962597
+  - 362.3370226276186
+  image_offset_px:
+  - 394.7204477767284
+  - 9.35533317449358
+  tag_pose_m:
+  - 0.15888988548547672
+  - 0.003768227730179313
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.15888988548547672
+  - -0.003768227730179313
+  camera_center_offset_from_tag_mm:
+  - -158.88988548547673
+  - -3.768227730179313
+  camera_center_offset_from_tag_norm_mm: 158.93456279178042
+  tag_edge_yaw_error_deg: -0.1320925044403367
+  traveled_m: 0.4952681213541718
+  commanded_speed_at_stop_mps: 0.03
+  direction: backward
+  stop_offset_px: 400.0
+  stop_target_x_px: 1038.2
+  tag_offset_from_target_px: -5.28
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.452
+  tag_age_s: 0.118
+  latency_comp_px: 8.79
+  tag_age_raw_s: 0.118
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: -4.083
+    dist_m: 0.184
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: true
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - 158.89
+  - 3.768
+  image_center_offset_norm_mm: 158.935
+  calibrated_reference: null
+- seq: 52
+  stamp: 1797481341.9563434
+  ros_time: 1797481341.956346
+  stage: arrival
+  tag_id: 401
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1033.007575617209
+  - 351.3713186409656
+  image_offset_px:
+  - 394.81049309767786
+  - -1.610370812159374
+  tag_pose_m:
+  - 0.1589261321274096
+  - -0.0006486400684044875
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.1589261321274096
+  - 0.0006486400684044875
+  camera_center_offset_from_tag_mm:
+  - -158.9261321274096
+  - 0.6486400684044875
+  camera_center_offset_from_tag_norm_mm: 158.92745579954772
+  tag_edge_yaw_error_deg: -0.11195058858783113
+  traveled_m: 0.4932618711068022
+  commanded_speed_at_stop_mps: 0.03
+  direction: backward
+  stop_offset_px: 400.0
+  stop_target_x_px: 1038.2
+  tag_offset_from_target_px: -5.19
+  stop_lead_px: 5.96
+  stop_lead_mm: 2.4
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.231
+  tag_age_s: 0.131
+  latency_comp_px: 10.31
+  tag_age_raw_s: 0.131
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: true
+  via_fast: true
+  aim:
+    skipped: true
+    target_deg: 0.0
+    stop_offset_px: null
+    b_mm: 1.084
+    dist_m: 0.181
+    dpsi_deg: 0.0
+    limited: false
+  launch_ff_applied: false
+  last_align_turn_sign: 0
+  image_center_offset_mm:
+  - 158.926
+  - -0.649
+  image_center_offset_norm_mm: 158.927
+  calibrated_reference: null
+- seq: 53
+  stamp: 1797481363.169892
+  ros_time: 1797481363.1698961
+  stage: arrival
+  tag_id: 400
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1032.9944045066577
+  - 243.15967430350707
+  image_offset_px:
+  - 394.79732198712645
+  - -109.82201514961793
+  tag_pose_m:
+  - 0.15892083025805123
+  - -0.04423512825809815
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.15892083025805123
+  - 0.04423512825809815
+  camera_center_offset_from_tag_mm:
+  - -158.92083025805124
+  - 44.23512825809815
+  camera_center_offset_from_tag_norm_mm: 164.96234983146525
+  tag_edge_yaw_error_deg: -3.6536216159532557
+  traveled_m: 0.49305104701441305
+  commanded_speed_at_stop_mps: 0.01403
+  direction: backward
+  stop_offset_px: 396.47
+  stop_target_x_px: 1034.66
+  tag_offset_from_target_px: -1.67
+  stop_lead_px: 2.79
+  stop_lead_mm: 1.12
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: -0.694
+  tag_age_s: 0.117
+  latency_comp_px: 3.9
+  tag_age_raw_s: 0.117
+  steer_mode: aim_and_drive
+  reseat: false
+  via: true
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: -3.625
+    dist_m: 0.178
+    stop_offset_px: 396.466
+    dpsi_deg: -4.132
+    limited: false
+    b_mm: 11.268
+  launch_ff_applied: false
+  last_align_turn_sign: -1
+  image_center_offset_mm:
+  - 158.921
+  - -44.235
+  image_center_offset_norm_mm: 164.962
+  calibrated_reference: null
+- seq: 54
+  stamp: 1797481368.7099457
+  ros_time: 1797481368.709948
+  stage: aligned
+  tag_id: 400
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 1044.1814726242703
+  - 354.9121730284245
+  image_offset_px:
+  - 405.9843901047391
+  - 1.9304835752994904
+  tag_pose_m:
+  - 0.1634269935403989
+  - 0.0007797027721131428
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.1634269935403989
+  - -0.0007797027721131428
+  camera_center_offset_from_tag_mm:
+  - -163.4269935403989
+  - -0.7797027721131428
+  camera_center_offset_from_tag_norm_mm: 163.42885349309168
+  tag_edge_yaw_error_deg: -0.11887659988374821
+  traveled_m: null
+  align_passes: 2
+  align_median_frames: 3
+  image_center_offset_mm:
+  - 163.424
+  - 0.778
+  image_center_offset_norm_mm: 163.426
+  calibrated_reference: null
+- seq: 55
+  stamp: 1797481382.6389468
+  ros_time: 1797481382.6389496
+  stage: arrival
+  tag_id: 501
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 637.5886954795351
+  - 342.5081635180484
+  image_offset_px:
+  - -0.6083870399961597
+  - -10.473525935076623
+  tag_pose_m:
+  - -0.00024489875723516553
+  - -0.004218623765202734
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.00024489875723516553
+  - 0.004218623765202734
+  camera_center_offset_from_tag_mm:
+  - 0.24489875723516552
+  - 4.218623765202734
+  camera_center_offset_from_tag_norm_mm: 4.225726194824816
+  tag_edge_yaw_error_deg: 0.2858343092532323
+  traveled_m: 0.3547939230106966
+  commanded_speed_at_stop_mps: 0.015
+  direction: backward
+  stop_offset_px: 0.0
+  stop_target_x_px: 638.2
+  tag_offset_from_target_px: -0.61
+  stop_lead_px: 2.98
+  stop_lead_mm: 1.2
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.634
+  tag_age_s: 0.123
+  latency_comp_px: 4.39
+  tag_age_raw_s: 0.123
+  steer_mode: aim_and_drive
+  reseat: false
+  via: false
+  via_passed: false
+  via_fast: false
+  aim: null
+  launch_ff_applied: true
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - -0.245
+  - -4.219
+  image_center_offset_norm_mm: 4.226
+  calibrated_reference: null
+- seq: 56
+  stamp: 1797481385.7550344
+  ros_time: 1797481385.7550375
+  stage: aligned
+  tag_id: 501
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 641.7690307191782
+  - 337.14270296859695
+  image_offset_px:
+  - 3.571948199646954
+  - -15.83898648452805
+  tag_pose_m:
+  - 0.0014310721809416326
+  - -0.006367138747552327
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.0014310721809416326
+  - 0.006367138747552327
+  camera_center_offset_from_tag_mm:
+  - -1.4310721809416327
+  - 6.367138747552327
+  camera_center_offset_from_tag_norm_mm: 6.525980647967573
+  tag_edge_yaw_error_deg: 0.1320159452696288
+  traveled_m: null
+  align_passes: 2
+  align_median_frames: 3
+  image_center_offset_mm:
+  - 1.438
+  - -6.38
+  image_center_offset_norm_mm: 6.54
+  calibrated_reference: null
+- seq: 57
+  stamp: 1797481395.842025
+  ros_time: 1797481395.8420274
+  stage: arrival
+  tag_id: 500
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 635.7038651491066
+  - 340.5667489351872
+  image_offset_px:
+  - -2.493217370424645
+  - -12.414940517937794
+  tag_pose_m:
+  - -0.001003614139344676
+  - -0.005000604709169268
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.001003614139344676
+  - 0.005000604709169268
+  camera_center_offset_from_tag_mm:
+  - 1.003614139344676
+  - 5.000604709169268
+  camera_center_offset_from_tag_norm_mm: 5.100322420990502
+  tag_edge_yaw_error_deg: -0.15947608895362464
+  traveled_m: 0.22216767858340103
+  commanded_speed_at_stop_mps: 0.015
+  direction: backward
+  stop_offset_px: 0.0
+  stop_target_x_px: 638.2
+  tag_offset_from_target_px: -2.49
+  stop_lead_px: 2.98
+  stop_lead_mm: 1.2
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.388
+  tag_age_s: 0.124
+  latency_comp_px: 3.6
+  tag_age_raw_s: 0.124
+  steer_mode: aim_and_drive
+  reseat: false
+  via: false
+  via_passed: false
+  via_fast: false
+  aim: null
+  launch_ff_applied: true
+  last_align_turn_sign: -1
+  image_center_offset_mm:
+  - -1.004
+  - -5.001
+  image_center_offset_norm_mm: 5.1
+  calibrated_reference: null
+- seq: 58
+  stamp: 1797481397.247741
+  ros_time: 1797481397.2477427
+  stage: aligned
+  tag_id: 500
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 640.7590974706208
+  - 341.97187369747525
+  image_offset_px:
+  - 2.562014951089509
+  - -11.009815755649754
+  tag_pose_m:
+  - 0.001035686033784763
+  - -0.00444976946407442
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.001035686033784763
+  - 0.00444976946407442
+  camera_center_offset_from_tag_mm:
+  - -1.035686033784763
+  - 4.44976946407442
+  camera_center_offset_from_tag_norm_mm: 4.568708115428908
+  tag_edge_yaw_error_deg: -0.010457114238732856
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - 1.031
+  - -4.435
+  image_center_offset_norm_mm: 4.553
+  calibrated_reference: null

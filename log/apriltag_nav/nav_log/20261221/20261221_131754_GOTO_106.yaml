@@ -1,0 +1,158 @@
+command: GOTO 106
+started_at: '2026-12-21T13:17:54.023'
+camera_frame_note: 'front_cam optical frame after the 2026-08-13 -90 deg rotation:
+  tag_pose_m = [fore_aft (+ ahead of the lens), lateral (+ robot''s right / wall side),
+  depth (~camera height)] of the tag centre relative to the camera centre; image_offset_px
+  = tag centre minus image centre [column, row] (+col = ahead, +row = right); camera_center_offset_from_tag
+  = where the camera centre sits relative to the tag, i.e. the negated tag_pose xy.
+  Stage ''arrival'' = the pure-pursuit stop fired, ''aligned'' = after align_to_tag
+  trimmed the yaw.'
+records:
+- seq: 1
+  stamp: 1797826675.936868
+  ros_time: 1797826675.9368715
+  stage: aligned
+  tag_id: 105
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 634.4009118597761
+  - 347.25387462681624
+  image_offset_px:
+  - -3.7961706597551483
+  - -5.727814826308759
+  tag_pose_m:
+  - -0.0015360837182238317
+  - -0.002341730378344205
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.0015360837182238317
+  - 0.002341730378344205
+  camera_center_offset_from_tag_mm:
+  - 1.5360837182238316
+  - 2.341730378344205
+  camera_center_offset_from_tag_norm_mm: 2.800581074393749
+  tag_edge_yaw_error_deg: -0.1409701455587964
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - -1.528
+  - -2.307
+  image_center_offset_norm_mm: 2.767
+  calibrated_reference:
+    source_map_world_path: /home/abc/mobile_manipulator_ws/log/path_tag_locator/map_world_20260928_212842.yaml
+    calibrated_tag_position_m:
+    - -1.7029663903690877
+    - 0.14538367526061463
+    - -0.06099777226352567
+    calibrated_tag_rpy_deg:
+    - -178.308159400824
+    - 3.511523923926583
+    - 0.05100723450006442
+    world_offset_from_calibrated_tag_m:
+    - 0.0015339983979487423
+    - 0.0023430969398091786
+    - 0.0
+    world_offset_from_calibrated_tag_mm:
+    - 1.5339983979487424
+    - 2.3430969398091785
+    - 0.0
+    estimated_camera_center_position_m:
+    - -1.701432391971139
+    - 0.14772677220042382
+    - -0.06099777226352567
+- seq: 2
+  stamp: 1797826695.1626735
+  ros_time: 1797826695.1626775
+  stage: arrival
+  tag_id: 106
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 640.2216225779539
+  - 356.1730015319228
+  image_offset_px:
+  - 2.0245400584226445
+  - 3.1913120787978073
+  tag_pose_m:
+  - 0.0008149538232827427
+  - 0.0012854262319346144
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - -0.0008149538232827427
+  - -0.0012854262319346144
+  camera_center_offset_from_tag_mm:
+  - -0.8149538232827428
+  - -1.2854262319346144
+  camera_center_offset_from_tag_norm_mm: 1.5219955097925817
+  tag_edge_yaw_error_deg: 0.34652587748851715
+  traveled_m: 0.3995250912242444
+  commanded_speed_at_stop_mps: 0.015
+  direction: forward
+  stop_offset_px: -0.03
+  stop_target_x_px: 638.17
+  tag_offset_from_target_px: 2.05
+  stop_lead_px: 2.98
+  stop_lead_mm: 1.2
+  stop_latency_s: 0.55
+  stop_latency_linear_s: 0.08
+  launch_peak_yaw_err_deg: 0.437
+  tag_age_s: 0.118
+  latency_comp_px: -4.05
+  tag_age_raw_s: 0.118
+  steer_mode: aim_and_drive
+  reseat: false
+  via: false
+  via_passed: false
+  via_fast: false
+  aim:
+    target_deg: 0.353
+    dist_m: 0.204
+    stop_offset_px: -0.026
+    dpsi_deg: 0.481
+    limited: false
+    b_mm: 1.259
+  launch_ff_applied: true
+  last_align_turn_sign: 1
+  image_center_offset_mm:
+  - 0.815
+  - 1.285
+  image_center_offset_norm_mm: 1.522
+  calibrated_reference: null
+- seq: 3
+  stamp: 1797826696.7084212
+  ros_time: 1797826696.708426
+  stage: aligned
+  tag_id: 106
+  image_center_px:
+  - 638.1970825195312
+  - 352.981689453125
+  tag_center_px:
+  - 636.4567239397363
+  - 354.63080984578403
+  image_offset_px:
+  - -1.740358579794929
+  - 1.6491203926590288
+  tag_pose_m:
+  - -0.0006942833822528298
+  - 0.0006642479832748739
+  - 0.302
+  camera_center_offset_from_tag_m:
+  - 0.0006942833822528298
+  - -0.0006642479832748739
+  camera_center_offset_from_tag_mm:
+  - 0.6942833822528298
+  - -0.6642479832748739
+  camera_center_offset_from_tag_norm_mm: 0.9608614874981545
+  tag_edge_yaw_error_deg: 0.14144106478026686
+  traveled_m: null
+  align_passes: 1
+  align_median_frames: 3
+  image_center_offset_mm:
+  - -0.701
+  - 0.664
+  image_center_offset_norm_mm: 0.965
+  calibrated_reference: null

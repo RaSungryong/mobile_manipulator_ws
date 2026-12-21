@@ -45,7 +45,7 @@ import robot_ui.ktl_test as ktl_test
 
 TARGET_SPEED_MPS = 1.0      # this run's top speed
 ACCEL_MPS2 = 0.3            # acceleration and deceleration
-HOLD_S = 1.0                # seconds to HOLD the speed once the target is reached
+HOLD_S = 2.2                # seconds to HOLD the speed once the target is reached
                             # (0 = decelerate at once; at most 3). Adds
                             # TARGET x HOLD_S of travel: at 1.0 m/s and 1 s the
                             # free straight needed is 7.4 m instead of 6.4
