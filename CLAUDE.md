@@ -2422,6 +2422,21 @@ never driven) into the robot PC's checkout: **every run above was made WITHOUT i
 the next `mobile_node` restart** — so the next KTL run after a restart is not the same driving code as
 today's. `final_align.enabled: false` restores today's behaviour.
 
+### 2026-12-21 — Tap-hole absolute position drawing + quotation inquiry mail draft (docs only)
+
+User: an inquiry mail for a quotation on tapping the drive-area top plates (8T S41C, phosphate coated, M3 x 106, two
+holes per tag matching the two holes of the 3D-printed PLA tag plate), with an absolute-position drawing made from
+the tag layout folder. `docs/discussions/tag_layout_revision/make_tap_hole_layout.py` -> `12_tap_hole_layout.pdf`
+(page 1 plan, page 2 per-hole table; PDF is git-ignored), `.png`, `.csv`: holes at tag centre +-51 mm on the NW + SE
+diagonal (the 12-17 assumption - the printed plate's real hole pitch has not been given), world X / Y (plate 1 centre)
+and a / b from the west edge / south end of the strip each hole is on; holes over a frame pipe (20) / within 15 mm (7)
+marked from `make_tap_hole_check.py`. Mail draft `13_tap_quotation_mail_kr.md` (not sent). The user first said 106 holes; the decided
+layout has 55 tags = 110, and the user then fixed the mail at 110 (all 55 tags). Still open (O-19): the printed
+plate's hole pitch; tags 400-405 / 501 x provisional. Same day (user): the 90 holes clear of the frame are tapped THROUGH, the 20 over a pipe
+are either BLIND (my proposed depth: 4 mm or more of thread, pilot hole 6 mm at most; screws of two lengths) or moved off
+the pipe so that all 110 are through - undecided, the mail asks the shop for the cost difference and its preference.
+No code or config changed.
+
 ### 2026-12-18 — Figure: the robot's outline on the new tag layout at one tag per zone (docs only)
 
 User: on the new layout, pick one tag per zone (five) and draw where the mobile robot stands at each; leave
