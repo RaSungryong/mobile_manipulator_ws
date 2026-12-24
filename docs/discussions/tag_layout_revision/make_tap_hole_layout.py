@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Absolute positions of the M3 tap holes for fixing the floor tags (for a machining quotation).
+"""Absolute positions of the M6 tap holes for fixing the floor tags (for a machining quotation).
 
 Request (user, 2026-12-21): a drawing to send with a quotation inquiry for tapping the
-drive-area top plates (8 mm), two M3 holes per tag, at the positions of the two holes of
+drive-area top plates (8 mm), two M6 holes per tag, at the positions of the two holes of
 the 3D-printed tag plate.
 
 Inputs
-  07_new_layout_tags.csv        the decided layout (D-10 ... D-12), 55 tags
+  07_new_layout_tags.csv        the decided layout (D-10 ... D-12, D-18, D-19), 53 tags
   make_tap_hole_check.py        frame members under the plates, strip outlines (drawing values)
 
-Hole positions: tag centre +- HOLE_MM in x and in y, on the NW + SE diagonal of every tag
+Hole positions: tag centre +- HOLE_MM in x and in y, NW + SE at lane tags and NE + SW at the ten corridor / entry tags (D-24)
 (the same assumption as make_tap_hole_check.py; the real hole pitch of the printed tag
 plate has NOT been given yet - change --hole-mm when it is).
 
@@ -20,7 +20,7 @@ Coordinates
          (strip outlines are drawing values: x assumed +-15 mm, y tied to a measured seam)
 
 Output: 12_tap_hole_layout.csv, 12_tap_hole_layout.pdf (2 pages), 12_tap_hole_layout.png (page 1)
-Run:    python3 make_tap_hole_layout.py [--hole-mm 51] [--exclude 500,501]
+Run:    python3 make_tap_hole_layout.py [--hole-mm 67.5] [--exclude 500,501]
 """
 import argparse
 import csv
@@ -40,7 +40,7 @@ FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
 PLATE1 = (-1250.0, 1250.0, -2500.0, 2500.0)          # x0, x1, y0, y1
 PLATE2 = (3900.0 - 1250.0, 3900.0 + 1250.0, -2500.0, 2500.0)
 STRIP_NAME = {'B': '서측 띠', 'CD': '가운데 띠', 'E': '동측 띠', 'top': '상단 통로'}
-PROVISIONAL = {400, 401, 402, 403, 404, 405, 501}    # x waits for the seam measurement (V-01, O-16)
+PROVISIONAL = {400, 401, 402, 403, 404, 405, 500}    # x waits for the seam measurement (V-01, O-16)
 
 
 def strip_origin(plate):
@@ -59,7 +59,7 @@ def build(hole_mm, exclude):
         x, y = float(t['tag_x_m']) * 1000.0, float(t['tag_y_m']) * 1000.0
         plate = chk.on_plate(x, y)
         assert plate is not None, tid
-        for name, sx, sy in (('NW', -1, 1), ('SE', 1, -1)):
+        for name, sx, sy in chk.hole_corners(tid):
             n += 1
             hx, hy = x + sx * hole_mm, y + sy * hole_mm
             assert chk.on_plate(hx, hy) == plate, (tid, name)
@@ -131,7 +131,7 @@ def page_plan(rows, rects, hole_mm, fp):
             top = r['strip'] == 'top'
             if top and r['zone'] in ('A', 'DOCK'):
                 # the dock tag 500 and the entry tag 501 are 202 mm apart: one label above, one below
-                up = r['tag'] != 501
+                up = True
                 ax.text(x, y + (95 if up else -95), '%d' % r['tag'], fontsize=7.5, ha='center',
                         va='bottom' if up else 'top', zorder=5)
             else:
@@ -149,7 +149,7 @@ def page_plan(rows, rects, hole_mm, fp):
     ax.set_axisbelow(True)
 
     n_tag = len(seen)
-    fig.text(0.035, 0.955, '주행영역 상판(8T) AprilTag 고정용 M3 탭 구멍 절대위치 배치도',
+    fig.text(0.035, 0.955, '주행영역 상판(8T) AprilTag 고정용 M6 탭 구멍 절대위치 배치도',
              fontproperties=fp, fontsize=17, weight='bold')
     fig.text(0.035, 0.928, '태그 %d개 × 구멍 2개 = %d개   |   좌표 원점: 정반 1 상면 중심, +X 동 / +Y 북, 단위 mm   |   구멍별 좌표는 2쪽 표'
              % (n_tag, len(rows)), fontproperties=fp, fontsize=10)
@@ -162,7 +162,10 @@ def page_plan(rows, rects, hole_mm, fp):
     dx.text(0, -22, 'AprilTag\n(검은 사각 %.0f)' % B, fontproperties=fp, fontsize=8, ha='center', va='center')
     for sx, sy, lab in ((-1, 1, '①'), (1, -1, '②')):
         dx.plot([sx * h], [sy * h], marker='o', ms=6, color='black')
-        dx.text(sx * h + sx * 9, sy * h + sy * 9, lab, fontproperties=fp, fontsize=10, ha='center', va='center')
+        dx.text(sx * h - sx * 13, sy * h, lab, fontproperties=fp, fontsize=10, ha='center', va='center')
+    for sx, sy, lab in ((1, 1, '①'), (-1, -1, '②')):
+        dx.plot([sx * h], [sy * h], marker='o', ms=6, mfc='white', mec='black')
+        dx.text(sx * h - sx * 13, sy * h, lab, fontproperties=fp, fontsize=10, ha='center', va='center', color='#666666')
     dx.plot([0], [0], marker='+', ms=12, color='#008000')
     yb = -P / 2 - 16
     dx.annotate('', xy=(h, yb), xytext=(-h, yb), arrowprops=dict(arrowstyle='<->', lw=0.8))
@@ -171,10 +174,10 @@ def page_plan(rows, rects, hole_mm, fp):
     dx.annotate('', xy=(xb, h), xytext=(xb, -h), arrowprops=dict(arrowstyle='<->', lw=0.8))
     dx.text(xb + 4, 0, '%.0f' % (2 * h), fontsize=9, ha='left', va='center')
     dx.annotate('', xy=(P / 2, P / 2 + 14), xytext=(-P / 2, P / 2 + 14), arrowprops=dict(arrowstyle='<->', lw=0.8))
-    dx.text(0, P / 2 + 17, '태그 판 약 %.0f' % P, fontproperties=fp, fontsize=8.5, ha='center', va='bottom')
-    dx.text(-88, -80, '↑ 북 (+Y)', fontproperties=fp, fontsize=8, ha='left')
+    dx.text(0, P / 2 + 17, '태그 판 %.0f' % P, fontproperties=fp, fontsize=8.5, ha='center', va='bottom')
+    dx.text(-93, -124, '↑ 북 (+Y).  ● 레인 태그 (북서 + 남동)\n○ 통로·입구 태그 400~405, 500~503 (북동 + 남서)', fontproperties=fp, fontsize=8, ha='left', va='top')
     dx.set_xlim(-95, 100)
-    dx.set_ylim(-95, 95)
+    dx.set_ylim(-150, 95)
     dx.set_aspect('equal')
     dx.axis('off')
     fig.text(0.765, 0.875, '태그 1개의 구멍 배치 (상세)', fontproperties=fp, fontsize=11, weight='bold')
@@ -185,11 +188,12 @@ def page_plan(rows, rects, hole_mm, fp):
     notes = [
         '■ 가공 사양',
         '  · 모재: S41C 철판 8T, 인산염 코팅',
-        '  · M3 탭 %d개 (태그 %d개 × 2)' % (len(rows), n_tag),
+        '  · M6 탭 %d개 (태그 %d개 × 2)' % (len(rows), n_tag),
         '    관통 %d개 (검정, 주황) / 막힌 탭 %d개 (빨강)' % (len(rows) - n_hit, n_hit),
         '    막힌 탭: 유효 나사 4 mm 이상, 하공 6 mm 이하',
-        '  · 구멍 ① = 태그 중심에서 (−%.0f, +%.0f)' % (h, h),
-        '    구멍 ② = 태그 중심에서 (+%.0f, −%.0f)' % (h, h),
+        '  · 레인 태그: ① (−%.1f, +%.1f), ② (+%.1f, −%.1f)' % (h, h, h, h),
+        '    통로·입구 태그 (400~405, 500~503):',
+        '    ① (+%.1f, +%.1f), ② (−%.1f, −%.1f)  [태그 중심 기준]' % (h, h, h, h),
         '    두 구멍 사이 거리(대각) %.1f mm' % diag,
         '',
         '■ 범례',
@@ -200,11 +204,11 @@ def page_plan(rows, rects, hole_mm, fp):
         '  파란 테두리: 주행영역 상판 띠 외곽',
         '',
         '■ 유의 사항',
-        '  · 구멍 간격 %.0f mm 는 태그 판(3D 프린터 출력물)의' % (2 * h),
-        '    구멍 위치에 맞춰 확정 예정 (현재 값은 가정).',
+        '  · 구멍 간격 가로 %.0f, 세로 %.0f mm (확정).' % (2 * h, 2 * h),
+        '    태그 판 구멍은 지름 6.6 mm 관통.',
         '  · 띠 외곽과 프레임 위치는 설계 도면 값이며',
         '    현장 실측 전 (X 방향 ±15 mm 정도).',
-        '  · 태그 400 ~ 405, 501 의 X 는 잠정값',
+        '  · 태그 400 ~ 405, 500 의 X 는 잠정값',
         '    (상단 통로 이음선 실측 후 확정).',
         '  · 2쪽 표의 a, b = 구멍이 있는 띠의 서쪽 가장자리,',
         '    남쪽 끝(■)에서 잰 거리.',
@@ -216,9 +220,9 @@ def page_plan(rows, rects, hole_mm, fp):
 
 def page_table(rows, fp):
     fig = plt.figure(figsize=(16.54, 11.69))
-    fig.text(0.035, 0.955, 'M3 탭 구멍 좌표표 (단위 mm)', fontproperties=fp, fontsize=15, weight='bold')
+    fig.text(0.035, 0.955, 'M6 탭 구멍 좌표표 (단위 mm)', fontproperties=fp, fontsize=15, weight='bold')
     fig.text(0.035, 0.932, 'X, Y: 정반 1 상면 중심 기준 (+X 동, +Y 북).   a, b: 구멍이 있는 상판 띠의 서쪽 가장자리 / 남쪽 끝에서 잰 거리.   '
-                           '구멍 ① = 북서, ② = 남동.', fontproperties=fp, fontsize=9)
+                           '구멍 ① = 북쪽 구멍, ② = 남쪽 구멍 (레인 태그 북서 + 남동, 통로·입구 태그 400~405 / 500~503 북동 + 남서).', fontproperties=fp, fontsize=9)
     ncol = 3
     per = (len(rows) + ncol - 1) // ncol
     per += per % 2                                        # keep the two holes of a tag in one column
@@ -235,7 +239,7 @@ def page_table(rows, fp):
             y = top - step * (i + 1)
             if (i // 2) % 2 == 0:
                 fig.add_artist(Rectangle((x0 - 0.012, y - step / 2), 0.312, step, fc='#f3f5f8', ec='none', zorder=0))
-            cells = ('%d' % r['no'], '%d' % r['tag'], '①' if r['hole'] == 'NW' else '②', STRIP_NAME[r['strip']],
+            cells = ('%d' % r['no'], '%d' % r['tag'], '①' if r['hole'] in ('NW', 'NE') else '②', STRIP_NAME[r['strip']],
                      '%.0f' % r['X'], '%.0f' % r['Y'], '%.0f' % r['a'], '%.0f' % r['b'], r['note'])
             colr = '#d00000' if r['verdict'] == 'HIT' else ('#b06000' if r['verdict'] == 'near' else 'black')
             for o, s, al in zip(offs, cells, align):
@@ -247,7 +251,7 @@ def page_table(rows, fp):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--hole-mm', type=float, default=51.0, help='hole offset from the tag centre in x and in y')
+    ap.add_argument('--hole-mm', type=float, default=67.5, help='hole offset from the tag centre in x and in y')
     ap.add_argument('--exclude', default='', help='comma-separated tag ids to leave out')
     args = ap.parse_args()
     exclude = {int(s) for s in args.exclude.split(',') if s.strip()}

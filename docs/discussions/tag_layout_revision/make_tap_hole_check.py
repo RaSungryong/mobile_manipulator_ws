@@ -9,21 +9,21 @@ top-left and the bottom-right corner. Does a hole land on a frame member
 
 Inputs
   docs/drive_area_drawing/drive_area_entities.json.gz   sheet 2 (THI-20251210-002, frame modules)
-  07_new_layout_tags.csv                                the decided layout (D-10 ... D-12)
+  07_new_layout_tags.csv                                the decided layout (D-10 ... D-12, D-18, D-19), 53 tags
 
 World frame = plate 1 top centre, +x east, +y north, mm here.
   x: the 2520 mm plate slot of the drawing is assumed centred on the plate (NOT measured, V-01)
   y: the top end of the side strips = the seam measured in front_cam photos, +2.497 m (05)
 
 Hole positions: tag centre +- HOLE_MM in x and in y (the middle of the white
-border corner: black square 90 mm, plate about 113 mm). In zones B / C / D / E
+border corner: black square 90 mm, plate 160 mm, D-16; holes 6.6 mm, tap M6, centre +-67.5 mm, D-17). In zones B / C / D / E
 the tag picture's top-left / bottom-right are the NW / SE corners (map yaw 0 or
 180 deg); the other diagonal (NE / SW) is reported beside it. For the corridor,
 dock and pivot tags the laying direction is not recorded, so both diagonals
 are given without a choice.
 
 Output: 10_tap_hole_vs_frame.csv, 10_tap_hole_vs_frame.png  (ASCII labels)
-Run:    python3 make_tap_hole_check.py [--hole-mm 51]
+Run:    python3 make_tap_hole_check.py [--hole-mm 67.5]
 """
 import argparse
 import csv
@@ -43,15 +43,35 @@ DRAW_Y_STRIP_TOP = -25668.05          # top end of the side strips
 WORLD_Y_STRIP_TOP = 2497.0            # measured seam (05_reference_facts)
 PIPE = 60.0
 
-STRIPS = {'B': (-2510.0, -1260.0), 'CD': (1260.0, 2630.0), 'E': (5150.0, 6400.0)}
+# The drawing has each plate centred in a 2520 mm slot (10 mm of gap on every side).  On site (user, 2026-12-24)
+# the west and east strips TOUCH their plate and only the middle strip stands off, by 30 mm in all (plate centres
+# 3.900 m apart, measured; strip 1370 wide) - split 15 + 15 until the two gaps are measured (O-27).
+STRIPS_DRAWN = {'B': (-2510.0, -1260.0), 'CD': (1260.0, 2630.0), 'E': (5150.0, 6400.0)}     # as drawn
+STRIP_SHIFT = {'B': 10.0, 'CD': 5.0, 'E': 0.0}                                               # drawn -> on site, mm
+STRIPS = {k: (a + STRIP_SHIFT[k], b + STRIP_SHIFT[k]) for k, (a, b) in STRIPS_DRAWN.items()}
 SIDE_Y = (-3453.0, 2497.0)
-TOP_X = (-2710.0, 6400.0)
+# D-22 (user, 2026-12-24): the top strip - plates AND the frame under them - is moved 30 mm east on site.
+TOP_X_DRAWN = (-2710.0, 6400.0)
+TOP_SHIFT = 30.0
+TOP_X = (TOP_X_DRAWN[0] + TOP_SHIFT, TOP_X_DRAWN[1] + TOP_SHIFT)
 TOP_Y = (2497.0, 3747.0)
 
-TAG_PLATE = 113.0
+TAG_PLATE = 160.0
 TAG_BLACK = 90.0
 NEAR_MM = 15.0                        # closer than this to a member edge = "near"
 # hole pairs in order of preference: the asked diagonal, the other diagonal, opposite edge mid-points, one side
+# Tags the robot aligns to in the corridor heading are laid a quarter turn from the lane tags, so with one
+# plate design (holes at the print's top-left + bottom-right) their holes are NE + SW on the steel (O-28).
+NE_SW_TAGS = frozenset(list(range(400, 406)) + [500, 501, 502, 503])
+
+
+def hole_corners(tag_id):
+    """((name, sx, sy), (name, sx, sy)): the north hole first, then the south one."""
+    if int(tag_id) in NE_SW_TAGS:
+        return (('NE', 1, 1), ('SW', -1, -1))
+    return (('NW', -1, 1), ('SE', 1, -1))
+
+
 PAIRS = (('NW', 'SE'), ('NE', 'SW'), ('W', 'E'), ('N', 'S'),
          ('NW', 'NE'), ('SW', 'SE'), ('NW', 'SW'), ('NE', 'SE'))
 
@@ -94,17 +114,19 @@ def load_members():
     vert = [l for l in lines if abs(l[0] - l[2]) < 0.01]
     rects = []
     cross_y = {}
-    for name, (x0, x1) in STRIPS.items():
+    for name, (x0, x1) in STRIPS_DRAWN.items():
         ys = [l[1] for l in horiz
               if x0 - 1 <= min(l[0], l[2]) and max(l[0], l[2]) <= x1 + 1 and SIDE_Y[0] - 1 <= l[1] <= SIDE_Y[1] + 1]
         cross_y[name] = bands(ys + [SIDE_Y[1]])     # the top end member's upper line is the top strip's rail line
+        x0, x1 = STRIPS[name]                       # the strip and its frame where they are on site
         for lo, hi in cross_y[name]:
             rects.append((x0, x1, lo, hi, 'cross'))
         rects.append((x0, x0 + PIPE, SIDE_Y[0], SIDE_Y[1], 'rail'))
         rects.append((x1 - PIPE, x1, SIDE_Y[0], SIDE_Y[1], 'rail'))
     xs = [l[0] for l in vert
-          if TOP_X[0] - 1 <= l[0] <= TOP_X[1] + 1 and TOP_Y[0] - 1 <= min(l[1], l[3]) and max(l[1], l[3]) <= TOP_Y[1] + 1]
-    cross_x = bands(xs + [TOP_X[1]])                # the east end member's outer line runs on down the E strip
+          if TOP_X_DRAWN[0] - 1 <= l[0] <= TOP_X_DRAWN[1] + 1 and TOP_Y[0] - 1 <= min(l[1], l[3]) and max(l[1], l[3]) <= TOP_Y[1] + 1]
+    cross_x = bands(xs + [TOP_X_DRAWN[1]])          # the east end member's outer line runs on down the E strip
+    cross_x = [(lo + TOP_SHIFT, hi + TOP_SHIFT) for lo, hi in cross_x]      # the frame moves with its plates
     for lo, hi in cross_x:
         rects.append((lo, hi, TOP_Y[0], TOP_Y[1], 'cross'))
     rects.append((TOP_X[0], TOP_X[1], TOP_Y[0], TOP_Y[0] + PIPE, 'rail'))
@@ -144,7 +166,7 @@ def verdict(c):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--hole-mm', type=float, default=51.0, help='hole offset from the tag centre in x and in y')
+    ap.add_argument('--hole-mm', type=float, default=67.5, help='hole offset from the tag centre in x and in y')
     ap.add_argument('--no-figure', action='store_true')
     args = ap.parse_args()
     h = args.hole_mm
@@ -167,7 +189,7 @@ def main():
             r['%s' % name] = verdict(c)
         r['NW_SE'] = min((r['NW'], r['SE']), key=('HIT', 'near', 'ok').index)
         r['NE_SW'] = min((r['NE'], r['SW']), key=('HIT', 'near', 'ok').index)
-        r['picture_diagonal'] = 'NW_SE' if t['type'] == 'WORK' else 'unknown'
+        r['picture_diagonal'] = 'NE_SW' if int(t['id']) in NE_SW_TAGS else 'NW_SE'
         # the four edge mid-points too, then the first pair of the preference list whose two holes are both clear
         for name, sx, sy in (('N', 0, 1), ('S', 0, -1), ('W', -1, 0), ('E', 1, 0)):
             c = clearance(x + sx * h, y + sy * h, rects)
@@ -254,7 +276,7 @@ def figure(rows, rects, h):
         d.text((ox + 6, oy + 5), '%d  %s   NW+SE: %s   NE+SW: %s' % (r['id'], r['zone'], r['NW_SE'], r['NE_SW']), fill=(0, 0, 0))
     d.text((6, 6), 'Tap holes vs frame (60 mm pipe, grey). North is up, each panel 300 x 300 mm. '
                    'Dot = NW / SE hole, ring = NE / SW, small square = edge mid-point. green ok, orange < %d mm, red on a pipe. '
-                   'Hole offset +-%.0f mm.' % (NEAR_MM, h), fill=(0, 0, 0))
+                   'Hole offset +-%.1f mm.' % (NEAR_MM, h), fill=(0, 0, 0))
     out = os.path.join(HERE, '10_tap_hole_vs_frame.png')
     img.save(out)
     print('wrote', out)

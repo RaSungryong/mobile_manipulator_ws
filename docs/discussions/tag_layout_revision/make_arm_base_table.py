@@ -3,7 +3,7 @@
 """Arm base pose at every scan stop of the DECIDED tag layout (D-10), in the world frame.
 
 Writes next to this file:
-  09_arm_base_new_layout.csv   one row per scan stop (tags 100-139)
+  09_arm_base_new_layout.csv   one row per scan stop (tags 100-138)
   09_arm_base_new_layout.png   the layout with the arm base positions and their coordinates
 
 World frame: origin = centre of plate 1's TOP FACE, +x east, +y north, +z up, millimetres.
@@ -154,8 +154,8 @@ def figure(tags, rs):
     notes = ['월드 좌표계: 원점 = 정반 1 윗면 중심, +x 동, +y 북, +z 위. 암 베이스 z = %+.0f mm (바닥에서 %.0f, 정반 윗면은 바닥에서 %.0f), 리프트 0.'
              % (zc, ARM_Z_FLOOR, PLATE_TOP),
              '암 베이스 yaw: zone B / D −90°, zone C / E +90° (p_월드 = Rz(yaw)·p_암 + t). 설계값이다: 태그가 설계 위치, 베이스가 태그 0.55 m 뒤에 똑바로 섬.',
-             '암 베이스 x: B −1610, C +1610, D +2280, E +5500. y = 정지 y (−2250 … +2250, 500 간격). 로봇에 적용 중인 마운트로 계산한 값은 CSV 의 x_cal / y_cal / yaw_cal 열.']
-    L.legend(d, '새 태그 배치의 암 베이스 좌표 (정지 위치 40곳, 설계값)',
+             '암 베이스 x: B −1610, C +1610, D +2290, E +5510. y = 정지 y (−2250 … +2250, 500 간격). 로봇에 적용 중인 마운트로 계산한 값은 CSV 의 x_cal / y_cal / yaw_cal 열.']
+    L.legend(d, '새 태그 배치의 암 베이스 좌표 (정지 위치 39곳, 설계값)',
              '2026-12-15 확정 배치 (D-10). 공인시험 뒤 적용. 표: 09_arm_base_new_layout.csv', items, notes)
     img = img.resize((L.W // SS, L.H // SS), Image.LANCZOS)
     img.save(os.path.join(HERE, '09_arm_base_new_layout.png'), optimize=True)
@@ -165,7 +165,7 @@ def main():
     cur, _ = L.load_current()
     tags = L.new_layout(cur)
     rs = rows(tags)
-    assert len(rs) == 40
+    assert len(rs) == 39
     for r in rs:                                              # against the layout script's own design figure
         bx, by_ = L.arm_base_of(tags[r['tag']])
         assert abs(bx * 1000 - r['x']) < 1e-6 and abs(by_ * 1000 - r['y']) < 1e-6, r['tag']
@@ -173,7 +173,7 @@ def main():
     write_csv(rs)
     figure(tags, rs)
     d = max(math.hypot(r['xc'] - r['x'], r['yc'] - r['y']) for r in rs)
-    print('40 stops; design x per zone: ' + ', '.join(
+    print('39 stops; design x per zone: ' + ', '.join(
         '%s %+.0f' % (z, next(r['x'] for r in rs if r['zone'] == z)) for z in 'BCDE'))
     print('applied mount vs design mount: up to %.1f mm in xy, yaw %+.3f deg' % (d, rs[0]['yawc'] - rs[0]['yaw']))
 

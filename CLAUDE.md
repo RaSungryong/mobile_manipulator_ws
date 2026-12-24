@@ -31,13 +31,15 @@ plate D-42 / D-43 / O-29);
 `tag_layout_revision/` (2026-12-15: the tag layout is to be redone AFTER the
 KTL test — no drive tag on a floor seam; **layout DECIDED 2026-12-15, nothing
 applied yet**: 500 mm pitch in zones B / C / D / E, stop y −2.25 … +2.25,
-tags renumbered 100–139 (D-10); exit tags 506 / 508 moved 162 mm south and
+tags renumbered 100–139 (D-10; **53 tags and new numbers since 2026-12-22, D-18 / D-19 — scan 100–138, entry 500–503, exit 504–507, tag 500 doubles as the dock tag (D-20)**); exit tags 506 / 508 moved 162 mm south and
 stopped on the +400 px column both ways (D-11); zone A corridor tags cut
 from twelve to six, 400–405, about 0.85 m apart, x provisional until the
 top-strip seams are measured (D-12). **Start from its
 `07_apply_plan_kr.md`** — it lists the order, every file to change and the
 old-number data that must be moved out the day the map changes; figures
-`08_layout_{current,new,compare}.png`).
+`08_layout_{current,new,compare}.png`). **2026-12-22: a PROPOSAL to keep the wheels off the tag
+plates is open, nothing decided — `14_wheel_clearance_kr.md` (corridor tags 400–405 x, tag 109 +80 mm,
+no wheel on any plate, 129 dropped, charger fixed in x (D-18); dock = reverse on tag 501 proposed, O-23; open items O-20 … O-25). Tag plate = 160 x 160 mm, two 6.6 mm through holes NW + SE (D-16, same day): pivot tags 501–505 / 507 +30 mm proposed; holes 6.6 mm / tap M6 / centres ±67.5 mm (D-17), tap-hole files 10 / 12 / 13 regenerated on the decided 55-tag layout.**
 **KTL certification test (user, 2026-12-10):** the mobile platform must show
 position repeatability ≤ 10 mm, localization error ≤ 10 mm and a top speed
 of 1 m/s on a KTL test report. Plan, evaluation method, readiness and open
@@ -2421,6 +2423,117 @@ merge brings `robot.yaml final_align` (0.1 deg align band at a command's LAST wo
 never driven) into the robot PC's checkout: **every run above was made WITHOUT it, and it becomes live at
 the next `mobile_node` restart** — so the next KTL run after a restart is not the same driving code as
 today's. `final_align.enabled: false` restores today's behaviour.
+
+### 2026-12-22 — Do the wheels run over a tag plate? Current map checked; adjustment PROPOSAL for the new layout (docs only)
+
+User: with a 90 mm tag and a 15 mm white border (120 mm plate), do the wheels run over tags along the robot's
+paths, and which ones; then (with two drawings: drive wheels, four casters at (+-368, +-263) mm, drive wheel
+width "not over 40 mm") an adjustment so that the new layout has none. Computed from every edge of the map:
+a move = the straight line between the two stop poses, a pivot = a turn about the start tag's stop pose; drive
+wheels +-325 mm on the axle through the rotation centre, casters as drawn (width / swivel trail unknown, 20 mm
+half width assumed); rule = wheel centre line >= 35 mm from the plate. Nothing measured on the robot.
+
+- **Current map:** the drive wheel ENDS (entry) or STARTS (exit) each zone pivot standing on a corridor tag —
+  500 (501 / 505 pivot), 404 (502 / 506), 405 (503 / 507), 410 (504 / 508), wheel centre line 15–45 mm from the
+  tag centre; a caster crosses 111 (501 / 505 pivot) and 137 (503 / 507 pivot) mid-turn. Why: a pivot's wheel
+  circle (r 325 mm) ends on the corridor centre line, and a corridor tag 0.33–0.37 m from the pivot centre sits
+  there. Straight driving runs over nothing. Not acted on (the layout is replaced after the KTL test).
+- **New layout draft (07):** 109, 129, 402, 405, 500 are run over. On the corridor line a plate fits only under
+  the body at a pivot (within 165 mm of the pivot centre) or outside the caster circle (>= 550 mm, where
+  501–504 are, 38 mm of margin); x windows in the doc.
+- **Proposal** (`docs/discussions/tag_layout_revision/14_wheel_clearance_kr.md`, `make_wheel_clearance.py`,
+  `14_wheel_clearance.csv` / `.png`): corridor tags 400–405 at x −0.24 / +0.67 / +1.59 / +3.67 / +4.59 / +5.50
+  (hops 0.91–0.92 m, 402 / 405 under the body at the C / E pivots; seams still predicted, V-01); tag 109 80 mm
+  north (y 2.88) with a per-tag stop column of +198 px so the stop pose stays (the D-11 mechanism). **Two have
+  no position:** 129 (D north end) — the zone C pivot's caster circle crosses the D lane's north end, every y
+  that keeps the stop at 2.25 is hit; options drop it (recommended: the range lost is a strip <= 15 mm wide on
+  plate 2) or accept; and dock tag 500 — the dock stop is 202 mm from the B pivot, so the tag cannot leave the
+  drive / caster circles by a stop column; options move the charger >= 183 mm west (proposed 238), dock from
+  501 by an odom reverse (code, accuracy untested), or leave it. With all of it: 0 tags under 35 mm.
+- If decided: `make_layout_figures.py` and 07 / 08 / 09 / 11, **the tap-hole drawing and quotation mail (12 / 13:
+  hole coordinates move, 110 -> 108 holes without 129; the mail has not been sent — settle this first)**, the
+  tap-hole-vs-frame check (10) for the moved tags (not re-run), the apply plan, and the planner side (D-15) if
+  129 goes or numbers change. Open items O-20 … O-23, V-10 (measure the wheels) in that folder's 04.
+
+**Same day, the user fixed the tag plate (tag layout D-16): 160 x 160 mm with the border (was assumed 120; the
+tap-hole files assumed ~113), two 6.6 mm THROUGH holes at the top-left and bottom-right.** `make_wheel_clearance.py`
+re-run with `PLATE_HALF` 0.080: the draft now has 11 tags under 35 mm — the five above plus pivot tags 501–505 / 507,
+whose plate is 18 mm from the caster circle of their own pivot (plate edge at 470 mm, circle r 452). Proposal updated:
+those six go 30 mm further from the pivot centre with the stop pose kept (per-tag stop column +74 px; caster 48 mm);
+tag 109 100 mm north (y 2.90, +247 px); 400–405 x unchanged but 402's window is only 45 mm wide (x 1.565 … 1.61);
+the charger would have to move >= 203 mm (proposed 238 unchanged); 129 still has no position. **New conflict: tag 109
+and a dock tag under the body (500-A) no longer fit together — two 160 mm plates overlap in the 290 mm under-body
+square of the B pivot — so the consistent sets are A (charger west, no 109, no 129) or B (no dock tag, 109 moved, no
+129), 53 tags and 0 under 35 mm each** (the script asserts both and the overlap). **Tag 501's plate straddles the PREDICTED seam at x −1.10 at the draft position already
+(plate east edge −1.08) and the wheel rule pushes it east** — only V-01 can settle it (O-16). **Then the holes (D-17): tag hole 6.6 mm, tap M6, hole
+centres √(135² + 135²) apart = tag centre ±67.5 mm, NW + SE at every tag.** `make_tap_hole_check.py` /
+`make_tap_hole_layout.py` (TAG_PLATE 160, `--hole-mm` default 67.5, M6) re-run on the DECIDED layout (55 tags, the
+wheel proposal not in it): 110 holes, 19 over a frame pipe (blind taps), 9 within 15 mm, 27 tags clear; mail 13
+rewritten for M6 / 160 mm / 135 mm, the "move the holes" option dropped since the pattern is fixed. Blind M6 depth
+(4 mm of thread, 6 mm pilot — the M3 figure) is still my proposal, for the shop to answer. The current map was not re-checked
+with the 160 mm plate. **Then (user: wheel tracks, and which tags have a plate / a screw hole under a wheel, new layout):**
+`make_wheel_tracks.py` -> `15_wheel_tracks.csv` / `.png` on the decided 55 tags (proposal not applied; contact = centre line within the
+20 mm half width of the plate, within 26 mm of a hole centre, M6 head 12 mm assumed): plates of 500, 402, 405, 109, 129 run over
+(a drive wheel stands on each at a stop pose), 501-505 / 507 grazed by a caster (18 mm); holes: 129 SE + NW, 109 SE, 500 NW;
+the other 44 tags untouched. **User decisions the same day (tag layout D-18): no wheel may ever touch a tag plate (damage, the chassis
+jolts); the charger can move a little in world y but not in x (so the charger-west option is dead); tag 129 may be dropped -> dropped
+(lost: a 14 x 42 mm patch on plate 2 at reach 1.65 m; the NW corner is reached from 128 / 130 at longer reach).** A search of every
+plate position inside front_cam's view with the stop pose kept found none for 129 and, for the dock, only tag 501's own spot — proposed
+(O-23, not confirmed): drop tag 500 and dock by reversing 202 mm while watching 501, the last ~20 mm on odom; needs code and a test. **Then D-19 (user): the dock tag goes too and the numbers are pulled up
+without gaps — 53 tags: scan B 100–109, C 110–119, D 120–128, E 129–138; corridor 400–405; entry tags 500–503 (were 501–504); exit tags
+504 B / 505 C / 506 D / 507 E (were 505–508).** `make_layout_figures.py` now builds that layout with the wheel adjustments in it (109 at
+y 2.90 / +247 px, 402 x 1.59, 405 x 5.50, entry tags and B / D exit tags 30 mm further / +74 px; `stop_fore_m` per tag in the draft map)
+and 07 / 08 / 09 / 10 / 11 / 12 / 14 / 15 were regenerated; `make_wheel_clearance.py` is now a check of it (dock leg included): smallest
+centre-line-to-plate distance 48 mm, no plate and no hole under a wheel. Tap holes 106 (18 blind, 10 within 15 mm), mail 13 updated.
+**Open, raised by the user (O-26): at the dock the new tag 500 is 232 mm ahead of the lens, 18 mm beyond full visibility, so the robot
+sees no tag while charging — it cannot localise after a reboot and a command is refused by the first-hop align. Options: a code rule
+"charging => at the dock pose, drive forward until 500 appears, align, go", or leave 500 at 202 mm (caster 18 mm from the plate).
+Also not updated: `07_apply_plan_kr.md` / `03_design_kr.md` text (old numbers), the planner side (sent document says 100–139),
+`TaskManager.START_TAG` 500 will name the zone B entry tag.** **Then D-20 (user: a dock tag must exist — "500 을 보이는 자리에"): tag 500 is the zone B entry
+tag AND the dock tag, at x −1.155 (5 mm east of the old 501): 207 mm ahead of the lens at the dock (+511 px; whole in view up to ~214),
++12 px at the entry stop; caster centre line 23 mm from its plate (every other tag >= 48) — the x is my split of the two margins.
+O-26 closed by it, V-11 added (does front_cam detect a tag that far right? testable today: at the dock, is 501 in
+`/front_cam/tag_detections`). All files regenerated again; tap holes 106 = 87 through + 19 blind. Code implication: one tag, two stop
+poses.**
+
+**2026-12-24 — floor strips vs the plates (user facts): the west and east strips TOUCH their plate, only the middle (C / D) strip stands
+off; the 3.90 m between plate centres stands, so the two gaps sum to 30 mm (strip 1370 wide by the drawing) — split 15 + 15 until
+measured.** The scripts had the drawing's 10 mm everywhere: now B strip −2.500 … −1.250, middle +1.265 … +2.635, E unchanged
+(`make_layout_figures.py STRIPS`, `make_tap_hole_check.py STRIP_SHIFT`, frame moved with its strip). Regenerated 08 / 10 / 11 / 12:
+every hole's world X / Y and its frame class are unchanged, only the strip-edge dimension `a` moved (B −10 mm, middle −5 mm). Top strip
+left as it was (tied to the E strip's east end; its overhang past the B strip unconfirmed). Also answered: zones D / E are 20 mm
+asymmetric about plate 2 (lanes 2.18 / 5.60, midpoint 3.89 = the design centre; measured centre 3.90 → D 1.72 m, E 1.70 m). O-27. **Then D-21 (user): lanes D / E go 10 mm east in the new layout (x 2.19 / 5.61, pivot positions
+2.22 / 5.61), so each is 1.71 m from plate 2's centre like B / C; arm base design x D +2290, E +5510.** Tags 120–138, 502 / 503,
+506 / 507 moved with them; 07 … 12, 14, 15 regenerated: still no plate and no hole under a wheel, 106 tap holes with the same 19 blind
+(46 holes got a new X). Not updated: the planner side (arm base x of zones D / E changes by 10 mm). **`03_design_kr.md` and `07_apply_plan_kr.md` were then rewritten for the new numbers and D-16 … D-21 (user request): a renumbering table and a final-state section in 03 (stop-column table, known weak points: tag 500's 23 mm / 7 mm margins, no D north end, the 1.29 m hop 506 → 128, one tag with two stop poses), and in 07 the per-tag stop column values `{109: 247, 500: 12, 501–504: 74, 505: 400, 506: 74, 507: 400}`, a new step A1b (dock = second stop pose of tag 500 at +511 px — needs a design; `START_TAG` / `dock_tag` 500 now names the zone B entry tag), tapping before laying, what to measure first (seams, strip gaps, caster width). Sections about the CURRENT map and the rejected candidates keep the current numbers, marked as such.** **D-22 (user): the top strip — plates and the frame under them — is to be physically moved 30 mm east, so tag 500's plate no longer straddles a seam: strip x −2.68 … +6.43, predicted seams −1.07 / +0.43 / +1.93 / +3.43 / +4.93; 500's plate edge is 5 mm from the seam (inside the prediction's ±15 mm — to be checked after the move), every other top-strip tag >= 220 mm. `make_layout_figures.py TOP_X`, `make_tap_hole_check.py TOP_SHIFT`; regenerated: blind taps 19 → 17 (106 holes), tag positions and wheel clearances unchanged.** **Then tag 400 20 mm east (x −0.22; user) so its NW hole clears the frame by 17.5 mm: 16 blind / 90 through; corridor hops 500 → 400 0.94 m, 400 → 401 0.89 m.** **D-23 (user): the seven lane-end tags stay — the 53-tag layout is final as it stands.** Looked at and not done: dropping them (centre-line reach ±2.61 → ±2.11 m at 1.65 m of tip reach, a 1.28 m exit hop in every zone) and narrowing the seam rule to 30 mm from the plate edge (500 mm remains the only uniform pitch that covers the plate). Also answered: only tag 109 of the scan tags stops off the crosshair, all eight entry / exit tags do; the tip offset is still the DESIGN value and no record since the 10-11 case change can give it — a two-pose wrist-spin check was proposed, not run.
+
+### 2026-12-24 — Tag installation guide for laying the new layout by hand (docs only); corridor tags' hole diagonal does not match the tap drawing
+
+User: a guide for placing the tags of the decided layout by hand as accurately as possible, the 100-series
+most of all. `docs/discussions/tag_layout_revision/16_tag_install_guide_kr.md` + `16_tag_install_table.csv`
+(`make_install_table.py`, from `07_new_layout_tags.csv`; three blank columns for the as-laid measurements).
+The method, a proposal never tried on site: (1) the position is fixed when the tap holes are made (M6 in a
+6.6 mm hole leaves +-0.3 mm), so the tag plate itself is positioned and its holes transfer-punched, then
+drilled and tapped on site; (2) the reference is the PLATE, not world coordinates: all 43 lane-oriented tags
+sit 460 mm from their own plate's side face (380 mm to the near plate edge — two spacer gauges and a
+straightedge the plate butts against, which also sets yaw), the along-lane position is read in ONE steel-tape
+reading from the y = 0 E-W groove brought down to the floor; corridor / entry tags 520 mm from the plates'
+north end face, x from the nearest N-S groove or face; (3) at assembly the plate is held against the
+straightedge while the two screws are tightened alternately (the hole play alone allows 0.18 deg). Priorities:
+yaw (0.1 deg = 1.7 mm at 1 m of reach) > distance to the plate > along-lane position.
+
+**Found while writing it (open item O-28, user's decision pending, before the quotation mail goes out):**
+`tag_edge_angle_deg` wraps mod 180, so a tag must be laid with its bottom edge perpendicular to the heading
+it is aligned in — corridor and entry tags (400-405, 500-503, heading east) are a quarter turn from the lane
+tags. Checked on the 12-21 KTL localization photos with cv2.aruco: tags 105 (lane) and 405 (corridor) show the
+same orientation in the image (one detection each; the other eight frames were not detected by aruco). With
+identical plates (holes at the print's top-left + bottom-right) those ten tags' holes land NE + SW on the
+steel, while `12_tap_hole_layout` draws NW + SE for all 53. Either the ten plates are printed with the pattern
+turned 90 deg, or 20 holes of the drawing change diagonal (frame check done: blind taps stay 16, tag 500's
+blind hole becomes the NE one). Print-top rule per zone from map.yaml's measured yaw (B 0 deg, C 180 deg):
+upright as seen from the stop pose looking along the heading. Also O-29: the new plate's thickness is not
+known; `tag_thickness` 0.001 and the ground-plane height assume 1 mm plates, and the nine off-crosshair stop
+columns (px) scale with it. **Then decided by the user (D-24, "배치도를 바꾼다"): the drawing changes, one plate design.** `make_tap_hole_check.hole_corners()` / `NE_SW_TAGS`; `12_tap_hole_layout` (20 holes moved to the other diagonal, detail figure and notes), `15_wheel_tracks` (hole columns are now `hole_N_*` / `hole_S_*`), mail 13, apply plan step, guide 2.3 updated; 106 holes, 16 blind, 12 within 15 mm as before; no plate and no hole under a wheel. Still to look at on site: that today's corridor tags really are a quarter turn from the lane tags. No code or map changed. **Then (user: the tags are only to be laid on the floor for now — leave out punching, tapping and assembly) the guide was rewritten as a placing-only procedure:** straightedge + gauges, slide the plate to its tape mark, then mark two corners of each plate on masking tape so a moved tag shows and can be put back; the transfer-punch / tap / tighten steps of the first version are gone from the file (git does not have them — the file was never committed).
 
 ### 2026-12-21 — Tap-hole absolute position drawing + quotation inquiry mail draft (docs only)
 

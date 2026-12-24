@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Tag layout revision: the DECIDED layout (D-10, D-11, D-12) as data and as three figures.
+"""Tag layout revision: the DECIDED layout (D-10 ... D-12, wheel clearance D-18, renumbering D-19) as data and
+as three figures.  53 tags: no dock tag, no tag at the north end of zone D, numbers without gaps.
 
 Writes next to this file:
   07_new_layout_tags.csv        every tag of the new layout (position, stop pose, arm base, seam clearance)
@@ -27,17 +28,22 @@ SEAM_TOP = 2.497
 SEAMS_Y = [SEAM_TOP - MODULE_L * k for k in range(4)]            # 2.497, 1.0095, -0.478, -1.9655
 STRIP_END_Y = SEAM_TOP - 4 * MODULE_L                             # -3.453
 TOP_STRIP_Y = (SEAM_TOP, SEAM_TOP + 1.250)
-STRIPS = {'B': (-2.510, -1.260), 'M': (1.260, 2.630), 'E': (5.150, 6.400)}   # side strips, x extent
-TOP_X = (-2.710, 6.400)
-SEAMS_X_TOP = [TOP_X[0] + 1.610 + 1.500 * k for k in range(5)]   # -1.10, 0.40, 1.90, 3.40, 4.90
+# side strips, x extent. User, 2026-12-24: the west and east strips touch their plate; the middle strip stands off
+# 30 mm in all (plate centres 3.900 m apart), split 15 + 15 until measured (O-27).  The drawing had 10 mm everywhere.
+STRIPS = {'B': (-2.500, -1.250), 'M': (1.265, 2.635), 'E': (5.150, 6.400)}
+TOP_X = (-2.680, 6.430)           # D-22: the top strip (plates and frame) is moved 30 mm east of the drawing's -2.71 ... 6.40
+SEAMS_X_TOP = [TOP_X[0] + 1.610 + 1.500 * k for k in range(5)]   # -1.07, 0.43, 1.93, 3.43, 4.93
 # which y seams were SEEN in a photo, per strip (05): the rest are the drawing's pitch
 SEEN = {'B': (True, True, True, False), 'M': (False, True, False, True), 'E': (False, False, False, False)}
 CLEAR = 0.150
-TAG_PLATE = 0.113                 # physical tag plate, square
+TAG_PLATE = 0.160                 # physical tag plate, square (D-16)
+MM_PER_PX = 0.405                 # front_cam, tag plane
 
 CAM = 0.55
 REV_COLUMN_M = 0.162              # +400 px: the tag rests this far ahead of the lens (D-11: 506, 508)
-LANE = {'B': -1.71, 'C': 1.71, 'D': 2.18, 'E': 5.60}
+# D-21: lanes D / E 10 mm east of the current map (2.18 / 5.60) - plate 2's centre is 3.900 (measured), not the
+# design 3.89, and each lane is now 1.71 m from its plate's centre, as B / C are.  Their pivot positions move too.
+LANE = {'B': -1.71, 'C': 1.71, 'D': 2.19, 'E': 5.61}
 HEAD = {'B': +1, 'D': +1, 'C': -1, 'E': -1}                      # +1 faces north
 LANE_A_Y = 3.02
 PLATES = {1: 0.0, 2: 3.90}
@@ -45,14 +51,27 @@ ARM_SIDE = 0.100                  # design mount: arm base 0.10 m to the robot's
 
 # ---- the decided layout (D-10) -------------------------------------------------------------
 STOPS = [-2.25, -1.75, -1.25, -0.75, -0.25, 0.25, 0.75, 1.25, 1.75, 2.25]
-FIRST = {'B': 100, 'C': 110, 'D': 120, 'E': 130}
+# D-18: no stop at the north end of zone D (no plate position there is clear of the zone C pivot's casters).
+ZONE_STOPS = {'B': STOPS, 'C': STOPS[::-1], 'D': STOPS[:-1], 'E': STOPS[::-1]}     # in id order
+FIRST = {'B': 100, 'C': 110, 'D': 120, 'E': 129}                                 # D-19: no gaps
+# D-18 (wheel clearance): tags that sit further ahead of the lens than 0.55 m at their stop pose, so that the
+# stop pose stays where it was.  'fore' = extra distance (m) = the per-tag stop column.
+NORTH_END_B_FORE = 0.100          # B north end tag: under the body at the zone B pivot
+PIVOT_FORE = 0.030                # entry tags and the B / D exit tags: 30 mm further from their pivot centre
+DOCK_POSE = (-1.912, 3.02)        # reached by reversing 0.202 m from tag 500's entry stop pose
+# D-20: tag 500 is BOTH the zone B entry tag and the dock tag, so it must be whole in front_cam's view at the dock
+# (lens at x -1.362; a 90 mm tag is whole up to about 214 mm ahead).  5 mm instead of 30: 207 mm ahead at the dock.
+TAG500_FORE = 0.005
 CROSS = {'B': (0, 1, 2), 'D': (0, 1, 2), 'C': (5, 4, 3), 'E': (5, 4, 3)}      # cross tag at y -1.2 / 0 / +1.2
-EXIT = {'B': 505, 'C': 506, 'D': 507, 'E': 508}
-PENDING = {501: 'V-01'}                                          # 60 mm from a PREDICTED top-strip seam (O-16)
+EXIT = {'B': 504, 'C': 505, 'D': 506, 'E': 507}
+OLD_ID = {500: 501, 501: 502, 502: 503, 503: 504, 504: 505, 505: 506, 506: 507, 507: 508}   # new -> id before D-19
+ENTRY = {500: -1.71, 501: 1.71, 502: 2.22, 503: 5.61}           # entry tag -> its stop x (pivot position)
+EXIT_STOP_Y = {504: 3.03, 506: 3.04}                             # B / D exit tags: stop y as in map.yaml today
+PENDING = {500: 'V-01'}                                          # its plate is on a PREDICTED top-strip seam (O-16)
 # zone A corridor (D-12, 'W3'): three tags per span, numbered from 400.  PROVISIONAL x: the top-strip
 # seams are predicted, the final x is fixed after they are measured (V-01).
-CORRIDOR = {400: -0.25, 401: 0.65, 402: 1.45, 403: 3.60, 404: 4.45, 405: 5.30}
-CHAIN_A = [500, 501, 400, 401, 402, 502, 503, 403, 404, 405, 504]   # west -> east = forward
+CORRIDOR = {400: -0.22, 401: 0.67, 402: 1.59, 403: 3.67, 404: 4.59, 405: 5.50}   # D-18: 402 / 405 under the body at a pivot
+CHAIN_A = [500, 400, 401, 402, 501, 502, 403, 404, 405, 503]   # west -> east = forward
 
 
 def strip_of(x):
@@ -74,9 +93,8 @@ def seam_clear(x, y):
 def stop_of(tag):
     z = tag['zone']
     if z in HEAD:
-        fore = REV_COLUMN_M if tag.get('stop_offset_px') else 0.0
-        return tag['x'], tag['y'] - HEAD[z] * (CAM + fore), 90.0 * HEAD[z]
-    return tag['x'] - CAM, tag['y'], 0.0
+        return tag['x'], tag['y'] - HEAD[z] * (CAM + tag.get('fore', 0.0)), 90.0 * HEAD[z]
+    return tag['x'] - CAM - tag.get('fore', 0.0), tag['y'], 0.0
 
 
 def arm_base_of(tag):
@@ -92,24 +110,36 @@ def load_current():
     return tags, m['edges']
 
 
+def role_of(t):
+    """Where the label goes: 'exitN' (B / D exit, north of the corridor), 'exitS' (C / E exit), 'dock' or None."""
+    if 'role' in t:
+        return t['role']
+    return {505: 'exitN', 507: 'exitN', 506: 'exitS', 508: 'exitS', 500: 'dock'}.get(t['id'])
+
+
 def new_layout(cur):
     tags = {}
     for z in 'BCDE':
-        order = STOPS if HEAD[z] > 0 else STOPS[::-1]    # ids run along the lane away from the dock... see 03
-        for k, s in enumerate(order):
+        for k, s in enumerate(ZONE_STOPS[z]):
             i = FIRST[z] + k
             g = min((-1.2, 0.0, 1.2), key=lambda v: abs(v - s))
-            tags[i] = dict(id=i, x=LANE[z], y=round(s + HEAD[z] * CAM, 4), type='WORK', zone=z,
-                           cross=CROSS[z][(-1.2, 0.0, 1.2).index(g)], status='new')
+            fore = NORTH_END_B_FORE if (z == 'B' and s == STOPS[-1]) else 0.0
+            tags[i] = dict(id=i, x=LANE[z], y=round(s + HEAD[z] * (CAM + fore), 4), type='WORK', zone=z, fore=fore,
+                           cross=CROSS[z][(-1.2, 0.0, 1.2).index(g)], status='new', role=None)
     for i, x in CORRIDOR.items():
-        tags[i] = dict(id=i, x=x, y=LANE_A_Y, type='MOVE', zone='A', status='new')
-    for i, t in cur.items():
-        if t['type'] in ('WORK', 'MOVE'):
-            continue
-        n = dict(t, status='same')
-        if i in (506, 508):                              # D-11
-            n.update(x=LANE[t['zone']], y=round(LANE_A_Y - CAM - REV_COLUMN_M, 4), stop_offset_px=400,
-                     status='moved')
+        tags[i] = dict(id=i, x=x, y=LANE_A_Y, type='MOVE', zone='A', status='new', role=None)
+    for i, old in OLD_ID.items():
+        t = cur[old]
+        n = dict(t, id=i, old_id=old, status='moved', role=None)
+        if i in ENTRY:                                   # D-18: 30 mm further east, stop pose kept
+            f = TAG500_FORE if i == 500 else PIVOT_FORE
+            n.update(x=round(ENTRY[i] + CAM + f, 4), y=LANE_A_Y, fore=f)
+            if i == 500:
+                n['role'] = 'dock'
+        elif i in EXIT_STOP_Y:                           # B / D exit: 30 mm further north, stop pose kept
+            n.update(x=LANE[t['zone']], y=round(EXIT_STOP_Y[i] + CAM + PIVOT_FORE, 4), fore=PIVOT_FORE, role='exitN')
+        else:                                            # C / E exit (D-11): +400 px column both ways
+            n.update(x=LANE[t['zone']], y=round(LANE_A_Y - CAM - REV_COLUMN_M, 4), fore=REV_COLUMN_M, role='exitS')
         if i in PENDING:
             n['status'] = 'pending'
         tags[i] = n
@@ -117,7 +147,9 @@ def new_layout(cur):
 
 
 def new_edges(cur_edges, tags):
-    edges = [dict(e) for e in cur_edges if e['type'] == 'pivot']      # the eight pivots are unchanged
+    new_id = {v: k for k, v in OLD_ID.items()}
+    edges = [dict(e, **{'from': new_id[e['from']], 'to': new_id[e['to']]})
+             for e in cur_edges if e['type'] == 'pivot']             # the eight pivots, renumbered
     def pair(a, b, a_to_b):
         other = 'backward' if a_to_b == 'forward' else 'forward'
         edges.append({'from': a, 'to': b, 'direction': a_to_b, 'type': 'move'})
@@ -125,7 +157,7 @@ def new_edges(cur_edges, tags):
     for a, b in zip(CHAIN_A, CHAIN_A[1:]):
         pair(a, b, 'forward')
     for z in 'BCDE':
-        ids = [FIRST[z] + k for k in range(len(STOPS))]
+        ids = [FIRST[z] + k for k in range(len(ZONE_STOPS[z]))]
         for a, b in zip(ids, ids[1:]):
             pair(a, b, 'forward')                        # ids ascend along the heading in every zone
         if HEAD[z] > 0:
@@ -137,10 +169,19 @@ def new_edges(cur_edges, tags):
 
 def write_csv(tags):
     cols = ['id', 'zone', 'type', 'status', 'tag_x_m', 'tag_y_m', 'stop_x_m', 'stop_y_m', 'heading_deg',
-            'arm_base_x_m', 'arm_base_y_m', 'stop_offset_px', 'seam_clear_mm', 'seam_predicted', 'cross_tag', 'note']
+            'arm_base_x_m', 'arm_base_y_m', 'stop_offset_px', 'seam_clear_mm', 'seam_predicted', 'cross_tag', 'old_id', 'note']
     note = {'new': 'new position (design value; x / y / yaw to be measured after laying)',
-            'moved': 'D-11: tag 162 mm south, stops on the +400 px column both ways; pivot position unchanged',
-            'same': 'unchanged', 'pending': 'unchanged for now; 60 mm from a PREDICTED seam (V-01)'}
+            'pending': 'D-20: entry tag of zone B AND dock tag: 5 mm east of the old 501; at the dock pose (-1.912, 3.02) '
+                       'it is 207 mm ahead of the lens (+511 px); plate edge 5 mm from a PREDICTED seam (V-01, O-16)'}
+    def why(t):
+        if t['type'] == 'MOVE':
+            return 'D-12 / D-18: PROVISIONAL x (top-strip seams are predicted; final x after V-01)'
+        if t['status'] in note:
+            return note[t['status']] if (t.get('fore', 0) == 0 or t['status'] == 'pending') else \
+                'D-18: tag 100 mm further north (under the body at the zone B pivot), stop pose kept (per-tag stop column)'
+        if t['role'] == 'exitS':
+            return 'D-11: tag 162 mm south, stops on the +400 px column both ways; pivot position unchanged'
+        return 'D-18: tag 30 mm further from its pivot centre, stop pose kept (per-tag stop column)'
     with open(os.path.join(HERE, '07_new_layout_tags.csv'), 'w', newline='', encoding='utf-8') as f:
         w = csv.writer(f); w.writerow(cols)
         for i in sorted(tags):
@@ -148,21 +189,21 @@ def write_csv(tags):
             ab = arm_base_of(t) if t['type'] == 'WORK' else ('', '')
             w.writerow([i, t['zone'], t['type'], t['status'], '%.4f' % t['x'], '%.4f' % t['y'], '%.4f' % sx,
                         '%.4f' % sy, '%.0f' % h, ab[0] if ab[0] == '' else '%.4f' % ab[0],
-                        ab[1] if ab[1] == '' else '%.4f' % ab[1], t.get('stop_offset_px', 0),
-                        '%.0f' % (c * 1000), int(pred), t.get('cross', ''),
-                        'D-12: PROVISIONAL x (top-strip seams are predicted; final x after V-01)'
-                        if t['type'] == 'MOVE' else note[t['status']]])
+                        ab[1] if ab[1] == '' else '%.4f' % ab[1], '%.0f' % (t.get('fore', 0.0) * 1000 / MM_PER_PX),
+                        '%.0f' % (c * 1000), int(pred), t.get('cross', ''), t.get('old_id', ''), why(t)])
 
 
 def write_map_draft(tags, edges):
-    L = ['# DRAFT of map.yaml for the tag layout decided 2026-12-15 (docs/discussions/tag_layout_revision,',
-         '# D-10 + D-11 + D-12). Generated by make_layout_figures.py. NOTHING READS THIS FILE.',
-         '# - WORK tags 100-139 are DESIGN positions (lane x, stop y +- 0.55); no calibrated x / y / yaw yet.',
-         '# - 506 / 508: tag at y = 3.02 - 0.55 - 0.162; they need the per-tag stop column (+400 px) in',
-         '#   mobile_controller before this map can be driven (07_apply_plan_kr.md step 2).',
-         '# - zone A corridor tags 400-405 (D-12): three per span, about 0.85 m apart. PROVISIONAL x - the',
-         '#   top-strip seams are predicted from the drawing; fix the final x after measuring them (V-01).',
-         '# - dock and the other pivot tags are copied from map.yaml as it was on 2026-12-15.',
+    L = ['# DRAFT of map.yaml for the tag layout decided 2026-12-15 ... 12-22 (docs/discussions/tag_layout_revision,',
+         '# D-10 ... D-12, D-18, D-19). Generated by make_layout_figures.py. NOTHING READS THIS FILE.',
+         '# - 53 tags, numbers without gaps: scan B 100-109, C 110-119, D 120-128, E 129-138; corridor 400-405;',
+         '#   entry tags 500-503 (501-504 before D-19); exit tags 504 (B) 505 (C) 506 (D) 507 (E) (505-508 before).',
+         '# - WORK tags are DESIGN positions; no calibrated x / y / yaw yet.',
+         '# - stop_fore_m: the tag rests this far AHEAD of the 0.55 m lens position at its stop pose - it needs the',
+         '#   per-tag stop column in mobile_controller before this map can be driven (07_apply_plan_kr.md step 2).',
+         '# - tag 500 is the zone B entry tag AND the dock tag (D-20): the dock pose is (%.3f, %.2f), where the tag' % DOCK_POSE,
+         '#   rests 207 mm ahead of the lens (+511 px). One tag, two stop poses: code needed.',
+         '# - corridor tags 400-405 and tag 500: PROVISIONAL x until the top-strip seams are measured (V-01).',
          '# Frame: origin = centre of plate 1, +x east, +y north, metres. Tag positions, not stop poses.',
          'tags:']
     for i in sorted(tags):
@@ -172,8 +213,8 @@ def write_map_draft(tags, edges):
         L.append('    y: %s' % ('%.4f' % t['y']).rstrip('0').rstrip('.'))
         L.append('    type: %s' % t['type'])
         L.append('    zone: %s' % t['zone'])
-        if t.get('name'):
-            L.append('    name: %s' % t['name'])
+        if t.get('fore'):
+            L.append('    stop_fore_m: %.3f' % t['fore'])
     L.append('edges:')
     for e in edges:
         L.append('  - {from: %d, to: %d, direction: %s, type: %s}' % (e['from'], e['to'], e['direction'], e['type']))
@@ -226,7 +267,10 @@ def rect(d, x0, y0, x1, y1, **kw):
 
 
 def text(d, xy, s, f, fill=INK, anchor='lm'):
-    w, h = d.textsize(s, font=f)
+    if hasattr(d, 'textsize'):
+        w, h = d.textsize(s, font=f)
+    else:                                                # Pillow >= 10
+        b = d.textbbox((0, 0), s, font=f); w, h = b[2] - b[0], b[3]
     x, y = xy
     if anchor[0] == 'm': x -= w / 2
     if anchor[0] == 'r': x -= w
@@ -311,18 +355,18 @@ def tag_label(d, t, f, fill, plate_side=False, ring=False, both=False):
     if z in HEAD and t['type'] == 'WORK':
         west = (z in 'BD') != plate_side                 # B / D: the plate is to the east
         text(d, (px - g, py) if west else (px + g, py), str(t['id']), f, fill, 'rm' if west else 'lm')
-    elif t['id'] in (505, 507):
+    elif role_of(t) == 'exitN':
         text(d, (px - g, py), str(t['id']), f, fill, 'rm')
-    elif t['id'] in (506, 508) and not both:
+    elif role_of(t) == 'exitS' and not both:
         text(d, (px, py - g - 12 * SS), str(t['id']), f, fill, 'mm')
-    elif t['id'] in (506, 508):
+    elif role_of(t) == 'exitS':
         east = not plate_side
         text(d, (px + g, py) if east else (px - g, py), str(t['id']), f, fill, 'lm' if east else 'rm')
     elif both and t['type'] == 'MOVE' and not plate_side:
         text(d, (px, py + g + 12 * SS), str(t['id']), f, fill, 'mm')      # current corridor tag: label below
     else:
         text(d, (px, py - g - 12 * SS), str(t['id']), f, fill, 'mm')
-        if t['id'] == 500:
+        if role_of(t) == 'dock':
             text(d, (px, py + g + 14 * SS), '도크', font(17), INK2, 'mm')
 
 
@@ -401,7 +445,7 @@ def figure(name, title, sub, cur=None, new=None):
     if cur is not None:
         for i in sorted(cur):
             t = cur[i]
-            changes = t['type'] in ('WORK', 'MOVE') or i in (506, 508)
+            changes = both or t['type'] in ('WORK', 'MOVE') or i in (506, 508)
             if both and not changes:
                 continue
             ring = None if both else ring_for(t)
@@ -418,7 +462,7 @@ def figure(name, title, sub, cur=None, new=None):
         for i in sorted(new):
             t = new[i]
             ring = ring_for(t)
-            if t['status'] in ('new', 'moved'):
+            if t['status'] in ('new', 'moved', 'pending'):
                 tag_mark(d, t, C_NEW, True, ring)
                 tag_label(d, t, f_id, INK, plate_side=both, ring=bool(ring), both=both)
             else:
@@ -428,10 +472,11 @@ def figure(name, title, sub, cur=None, new=None):
                 base_mark(d, t, C_NEW, True)
     items = []
     if cur is not None:
-        items.append(('sqo', C_CUR, '현재 배치의 태그 (스캔 51개, 통로 12개, 출구 506 / 508)' if not both else '현재 배치에만 있는 자리'))
+        items.append(('sqo', C_CUR, '현재 배치의 태그 (스캔 51개, 통로 12개, 출구 506 / 508)' if not both else '현재 배치의 태그'))
     if new is not None:
-        items.append(('sq', C_NEW, '새 배치의 태그 (스캔 40개, 통로 6개, 출구 506 / 508)' if not both else '새 배치에만 있는 자리'))
-    items.append(('sq', C_SAME, '두 배치에서 같은 태그 (도크 500, 입구 501 ~ 504, B / D 출구 505 / 507)'))
+        items.append(('sq', C_NEW, '새 배치의 태그 (스캔 39개, 통로 6개, 입구 500 ~ 503, 출구 504 ~ 507)' if not both else '새 배치의 태그'))
+    if new is None:
+        items.append(('sq', C_SAME, '새 배치에서도 거의 같은 자리 (입구 501 ~ 504, B / D 출구 505 / 507: 30 mm 이동, 번호 변경)'))
     if not both:
         items.append(('doto' if new is None else 'dot', C_CUR if new is None else C_NEW,
                       '그 태그에 섰을 때 매니퓰레이터 베이스 (설계값, 가는 선으로 태그와 이음)'))
@@ -441,9 +486,9 @@ def figure(name, title, sub, cur=None, new=None):
     if not both:
         if new is None:
             items.append(('ring', C_CRIT, '이음선에서 150 mm 안에 있는 태그'))
-        items.append(('ring', C_WARN, '예측 이음선에서 60 mm, 실측 필요 (%s)' % ('501, 402, 405' if new is None else '501')))
-    notes = ['원점 = 정반 1 중심. 태그 판은 실제 크기(113 mm 각)로 그렸다. 태그 번호는 레인 바깥쪽, 베이스 번호는 정반 쪽.'
-             if not both else '원점 = 정반 1 중심. 태그 판은 실제 크기(113 mm 각). 현재 번호(회색 글씨)는 레인 바깥쪽 / 통로에서는 아래, 새 번호(검은 글씨)는 정반 쪽 / 통로에서는 위.',
+        items.append(('ring', C_WARN, '예측 이음선에서 150 mm 안, 실측 필요 (%s)' % ('501, 402, 405' if new is None else '500')))
+    notes = ['원점 = 정반 1 중심. 태그 판은 실제 크기(160 mm 각)로 그렸다. 태그 번호는 레인 바깥쪽, 베이스 번호는 정반 쪽.'
+             if not both else '원점 = 정반 1 중심. 태그 판은 실제 크기(160 mm 각). 현재 번호(회색 글씨)는 레인 바깥쪽 / 통로에서는 아래, 새 번호(검은 글씨)는 정반 쪽 / 통로에서는 위.',
              '실선 이음선은 front_cam 사진에서 확인한 것, 점선은 도면 치수로 계산한 것 (05_reference_facts_kr.md).']
     legend(d, title, sub, items, notes)
     img = img.resize((W // SS, H // SS), Image.LANCZOS)
@@ -460,7 +505,8 @@ def main():
     # checks that the figures rely on
     work = [t for t in new.values() if t['type'] == 'WORK']
     worst = min((seam_clear(t['x'], t['y'])[0], t['id']) for t in new.values() if t['status'] in ('new', 'moved'))
-    assert len(work) == 40 and worst[0] >= CLEAR, worst
+    assert len(work) == 39 and len(new) == 53 and worst[0] >= CLEAR, worst
+    assert sorted(new) == list(range(100, 139)) + list(range(400, 406)) + list(range(500, 508))
     xs = [new[i]['x'] for i in CHAIN_A]
     print('zone A hops: ' + ', '.join('%d-%d %.2f' % (a, b, x1 - x0) for a, b, x0, x1 in zip(CHAIN_A, CHAIN_A[1:], xs, xs[1:])))
     ids = set(new)
@@ -470,11 +516,11 @@ def main():
     n = figure('08_layout_current.png', '현재 태그 배치 (map.yaml, 2026-12-15)',
                '스캔 태그 간격 400 mm (100 ~ 150), 통로 태그 간격 500 mm (400 ~ 411). 공인시험이 끝날 때까지 이 배치를 쓴다.', cur=cur)
     print('current layout: %d tags ringed (within 150 mm of a seam)' % n)
-    figure('08_layout_new.png', '새 태그 배치 (확정 D-10 ~ D-12 — 아직 적용 전)',
-           '스캔 정지 위치 간격 500 mm, 정지 y −2.25 … +2.25 m, 번호 100 ~ 139. 통로 태그 6개 (약 0.85 m 간격, x 는 이음선 실측 뒤 확정). 506 / 508 은 162 mm 남쪽.',
+    figure('08_layout_new.png', '새 태그 배치 (확정 D-10 ~ D-12, D-18, D-19 — 아직 적용 전)',
+           '태그 53개: 스캔 100 ~ 138 (정지 간격 500 mm, D 구역은 북쪽 끝 없음), 통로 400 ~ 405 (x 는 이음선 실측 뒤 확정), 입구 500 ~ 503, 출구 504 ~ 507. 500 은 도크 태그를 겸함 (도킹 위치에서 화면 오른쪽 끝).',
            new=new)
     figure('08_layout_compare.png', '현재 배치와 새 배치 겹쳐 보기',
-           '주황 테두리 = 현재, 파랑 = 새 배치. 스캔 태그 51개 → 40개 (같은 자리 없음), 통로 태그 12개 → 6개. 506 / 508 은 남쪽으로 162 ~ 182 mm.',
+           '주황 테두리 = 현재, 파랑 = 새 배치. 스캔 태그 51개 → 39개 (같은 자리 없음), 통로 태그 12개 → 6개, 도크 태그는 입구 태그 500 이 겸함. 번호는 새 배치에서 다시 매김.',
            cur=cur, new=new)
 
 
