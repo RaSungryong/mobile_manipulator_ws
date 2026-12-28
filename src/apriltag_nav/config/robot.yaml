@@ -187,6 +187,11 @@ robot:
   #   * a floor tag located through the front_cam chain therefore lands at
   #     z = +tag_thickness in the mb frame, not 0.
   #   * robot_sim renders floor tags at floor + tag_thickness.
+  # ⚠️ The plates of the NEW tag layout are 3 mm thick (user, 2026-12-28).
+  # On the day they are laid: tag_thickness 0.003 AND
+  # robot_camera.ground_plane.front_cam.height_m 0.300 (the lens stays
+  # 0.303 above the floor, so T_mb2fc does not change; tf_chain_tool.py
+  # check must still pass). Not before: the tags on the floor are 1 mm.
   tag_thickness: 0.001
 
   # Wall Distance Safety (meters)
@@ -802,6 +807,38 @@ robot:
   # alias; since 2026-09-04 it applies to BOTH directions and the column
   # for these targets is the crosshair, offset 0.)
   stop_offset_skip_tag_ranges: [[500, 599]]
+  # PER-TAG stop column (2026-12-24, tag layout D-11 / D-18 / D-20):
+  # {tag_id: px from the calibrated cx}. A tag listed here stops on ITS OWN
+  # column in BOTH directions, ahead of the two rules above; every other tag
+  # is unchanged. Why: the new tag layout lays some tags away from the lens
+  # position of their stop pose (no wheel may run over a tag plate) and keeps
+  # the stop pose — the column is what puts the base there. Re-seat, the
+  # pre-pivot re-seat, the hop odom distance, the aim and /robot_pose all
+  # follow the tag's own column. robot_camera_node draws a short line per
+  # listed tag in view on /front_cam/tag_overlay (orange; a stop-pose node
+  # such as the dock in white). px = fore_m * fx / lens_height
+  # (today, 1 mm tags: fx 750.24 / 0.302 m = 2484 px/m. The NEW plates are
+  # 3 mm thick, so their top is 0.300 m below the lens: 2501 px/m,
+  # 100 mm = 250 px — the values below assume that, and tag_thickness 0.003
+  # + ground_plane.front_cam.height_m 0.300 must be set the same day.)
+  #
+  # ⚠️ EMPTY for the tag layout that is on the floor today. Fill it ONLY on
+  # the day the tags are re-laid and map.yaml is swapped — a value entered
+  # before that parks the base that far from its stop pose. The values of
+  # the new layout (docs/discussions/tag_layout_revision/07_new_layout_tags
+  # .csv, column stop_offset_px; the ready-made block is in
+  # config/map_new_layout.yaml's header):
+  #   {109: 250, 500: 13, 501: 75, 502: 75, 503: 75, 504: 75, 505: 405,
+  #    506: 75, 507: 405, 590: 518}
+  # (tools/make_new_layout_map.py prints it; the layout documents quote
+  # 247 / 74 / 400 / 511 from a rounder 2469 px/m — up to 2.6 mm short.)
+  # 590 is the DOCK: a stop-pose node on tag 500 (map.yaml `view_tag: 500`),
+  # the tag resting 207 mm ahead of the lens.
+  stop_offset_by_tag: {}
+  # A hop into / out of a stop-pose node (the dock) ends, as a failure, this
+  # far past its odom distance when the tag has left the view — the charger
+  # is behind the base there, so it must not crawl on to the watchdog.
+  view_node_overrun_m: 0.02
   # /robot_pose fore-aft term (2026-09-04). Until now the pose assumed the
   # lens sat over the tag (map tag + lateral + camera_offset only); with the
   # far stop columns the lens rests 12-16 cm short of the tag, so the tag's
@@ -1037,6 +1074,11 @@ task_flow:
   # place. Runs AFTER the arm returns to its home pose, and it is what lets the
   # next task assume the lift starts at the origin.
   lift_home_on_finish: true
+  # Map node `TASK go_home` drives to (the dock). Absent / null = 500, the
+  # dock tag of the layout on the floor today. In the NEW tag layout the dock
+  # is the stop-pose node 590 on tag 500 (config/map_new_layout.yaml): set
+  # this AND navifra.charging.dock_tag to 590 on the day the map is swapped.
+  home_tag: null
 
 # lifter_node — the ONLY thing in apriltag_nav that commands the lift.
 # Everything else reads /lifter/state (or NavifraDevices.lift_position,

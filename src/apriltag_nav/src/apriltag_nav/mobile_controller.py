@@ -22,6 +22,7 @@ from nav_msgs.msg import Odometry
 from robot_msgs.msg import Pose2DWithFlag  # Custom message
 from robot_msgs.msg import AprilTagDetectionArray
 from apriltag_nav import paths as _paths
+from apriltag_nav.stop_columns import StopColumns, view_nodes_from_tags
 
 
 def tag_edge_angle_deg(corners):
@@ -386,6 +387,41 @@ class MobileController:
                               "entry %r", rng)
                 continue
             self.reverse_stop_fwd_column_ranges.append((min(lo, hi), max(lo, hi)))
+        # Per-tag stop columns (2026-12-24, tag layout D-11 / D-18):
+        # `stop_offset_by_tag` {tag_id: px} gives a tag its OWN column in
+        # both directions, ahead of the two rules above. The new layout
+        # lays some tags away from the lens position of their stop pose so
+        # that no wheel runs over a tag plate; the column keeps the stop
+        # pose. Empty = the rules above only. The rule itself lives in
+        # apriltag_nav.stop_columns (robot_camera_node draws from it too).
+        self.stop_columns = StopColumns(self.cfg['robot'])
+        for msg in self.stop_columns.problems:
+            rospy.logerr("[Navigation] %s — entry ignored", msg)
+        if self.stop_columns.by_tag:
+            rospy.loginfo("[Navigation] per-tag stop columns (px from cx): %s",
+                          dict(sorted(self.stop_columns.by_tag.items())))
+        # Stop-pose nodes (D-20): a map node with `view_tag: N` is a second
+        # stop pose on the printed tag N — the dock of the new layout is tag
+        # 500 seen on +511 px. _store_detections gives the node the tag's
+        # detection under the node's own id, so every `node in
+        # detected_tags` / align / pose path works for it unchanged.
+        self._view_tag, self._view_nodes, problems = view_nodes_from_tags(
+            getattr(map_manager, 'tags', None))
+        for msg in problems:
+            rospy.logerr("[Navigation] map: %s", msg)
+        for node, tag in sorted(self._view_tag.items()):
+            if not self.stop_columns.has_own(node):
+                rospy.logerr(
+                    "[Navigation] stop-pose node %s (on tag %s) has no entry in "
+                    "stop_offset_by_tag: it would stop where tag %s itself stops", node, tag, tag)
+            rospy.loginfo("[Navigation] stop-pose node %s = tag %s on its own stop column",
+                          node, tag)
+        # A hop into or out of a stop-pose node keeps its tag in view the
+        # whole way, and a dock has something solid behind it: the drive
+        # ends, as a failure, this far past its odom distance with the tag
+        # not in view, instead of crawling on to the watchdog.
+        self.view_node_overrun_m = float(
+            self.cfg['robot'].get('view_node_overrun_m', 0.02))
         # Where the lens came to rest relative to the LAST tag it stopped on:
         # fore-aft metres, + = tag ahead of the lens (tag['x']). With a
         # reverse column of +400 px the lens rests ~0.16 m short of the tag
@@ -1145,6 +1181,11 @@ class MobileController:
         if self._front_cam_dead_logged:
             self._front_cam_dead_logged = False
             rospy.logwarn("[Vision] front_cam detections resumed")
+        if self._view_nodes:
+            # stop-pose nodes see their tag's detection under their own id
+            for tid in [t for t in new_tags if t in self._view_nodes]:
+                for node in self._view_nodes[tid]:
+                    new_tags[node] = dict(new_tags[tid])
         for tid, t in new_tags.items():
             t['stamp'] = float(stamp)
             t['edge_deg'] = tag_edge_angle_deg(t['corners'])
@@ -1394,8 +1435,23 @@ class MobileController:
             return None
         # Simple heuristic: return the one with smallest lateral offset (closest to center)
         # or closest distance. Let's use distance (calculated from x and y for top-down view)
-        best_id = min(self.detected_tags, key=lambda k: math.hypot(self.detected_tags[k]['x'], self.detected_tags[k]['y']))
-        return best_id
+        tags = self.detected_tags
+        if not tags:
+            return None
+        best_id = min(tags, key=lambda k: math.hypot(tags[k]['x'], tags[k]['y']))
+        return self._node_standing_on(best_id, tags)
+
+    def _node_standing_on(self, tag_id, tags):
+        """A printed tag with stop-pose nodes on it (map `view_tag`) is
+        several places; the base stands on the one whose stop column the
+        tag is nearest to. Any other tag is returned as is."""
+        phys = self._view_tag.get(tag_id, tag_id)
+        nodes = self._view_nodes.get(phys)
+        if not nodes or phys not in tags:
+            return tag_id
+        fore = float(tags[phys].get('x', 0.0))
+        return min([phys] + list(nodes),
+                   key=lambda n: abs(fore - self._stop_target_fore_m('forward', n)))
 
     def _final_align_applies(self, tag_id):
         """The command's last tag gets the tight align band (final_align)."""
@@ -2094,6 +2150,10 @@ class MobileController:
             t = int(target_id)
         except (TypeError, ValueError):
             t = None
+        # A tag with its own column (stop_offset_by_tag, 2026-12-24) stops
+        # on it in both directions, ahead of every other rule.
+        if t is not None and t in self.stop_columns.by_tag:
+            return self.stop_columns.by_tag[t]
         if t is not None and any(lo <= t <= hi
                                  for lo, hi in self.reverse_stop_fwd_column_ranges):
             return 0.0
@@ -2310,12 +2370,17 @@ class MobileController:
                 'odom_x': float(self.odom_x), 'odom_y': float(self.odom_y),
                 'theta': float(self.current_theta)}
 
+            # A stop-pose node hop (dock <-> its tag's own stop pose) keeps
+            # the tag in view the whole way: bounded if it is lost.
+            node_hop = target_id in self._view_tag or current_id in self._view_tag
+            pp_kw = {'max_overrun_m': self.view_node_overrun_m} if node_hop else {}
             ok = self.execute_pure_pursuit(
                 target_id=target_id,
                 direction=direction,
                 total_distance=total_distance,
                 start_id=current_id,
-                via=via
+                via=via,
+                **pp_kw
             )
 
             if not ok:
@@ -2338,10 +2403,20 @@ class MobileController:
             rospy.logerr(f"Unknown edge type: {action_type}")
             return False
 
+    def _fore_past_fwd_column_m(self, tag_id):
+        """How far AHEAD of its forward stop column the tag rests (m), None
+        when it is not in view. The forward column is the crosshair for an
+        ordinary tag, the tag's own column when it has one."""
+        tag = self.detected_tags.get(tag_id)
+        if tag is None:
+            return None
+        return float(tag.get('x', 0.0)) - self._stop_target_fore_m('forward', tag_id)
+
     def _reseat_needed(self, tag_id):
-        return (not self._is_temp_missing_tag(tag_id)
-                and tag_id in self.detected_tags
-                and float(self.detected_tags[tag_id].get('x', 0.0)) >= self.reseat_min_fore_m)
+        if self._is_temp_missing_tag(tag_id):
+            return False
+        ahead = self._fore_past_fwd_column_m(tag_id)
+        return ahead is not None and ahead >= self.reseat_min_fore_m
 
     def _reseat_to_forward_column(self, tag_id, why):
         """If `tag_id` rests ahead of the lens (a reverse arrival leaves it
@@ -2351,8 +2426,8 @@ class MobileController:
         when nothing had to be done or it succeeded."""
         if not self._reseat_needed(tag_id):
             return True
-        fore = float(self.detected_tags[tag_id]['x'])
-        rospy.loginfo("[Reseat] tag %s is %.3f m ahead of the lens (reverse column): "
+        fore = self._fore_past_fwd_column_m(tag_id)
+        rospy.loginfo("[Reseat] tag %s is %.3f m ahead of its FWD column (reverse column): "
                       "bringing it to the FWD column %s", tag_id, fore, why)
         self._reseat_active = True
         try:
@@ -4066,6 +4141,8 @@ class MobileController:
         produce a pose); None if no such tag is in view."""
         best, best_d = None, None
         for tid, t in self.detected_tags.items():
+            if tid in self._view_tag:        # a stop-pose node: its tag is listed too
+                continue
             info = self.map_mgr.get_tag_info(tid)
             if not info or 'x' not in info or 'y' not in info:
                 continue

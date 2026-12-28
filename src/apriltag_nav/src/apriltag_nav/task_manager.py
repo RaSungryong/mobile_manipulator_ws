@@ -90,7 +90,11 @@ class TaskManager:
     # USER CONFIG
     # ==================================================
 
-    START_TAG = 500   # Home tag (dock)
+    # Home node (the dock) that `go_home` drives to. Class default; an
+    # instance takes robot.yaml `task_flow.home_tag` when that key is set
+    # (2026-12-24: in the new tag layout the dock is the stop-pose node 590
+    # on tag 500, and tag 500 itself is the zone B entry tag).
+    START_TAG = 500
 
     # --------------------------------------------------------------
     # Tasks come from the FILES in the task directory (2026-09-14, user
@@ -209,6 +213,15 @@ class TaskManager:
         # paths.RA_MAP_DIR (<ws>/log/apriltag_nav/ra_maps, 2026-09-15) so
         # results never sit in the directory the task discovery scans.
         self.result_dir = result_dir or task_dir
+
+        try:
+            from apriltag_nav.paths import load_yaml_block
+            home = load_yaml_block('task_flow').get('home_tag')
+            if home is not None:
+                self.START_TAG = int(home)
+        except Exception as e:
+            rospy.logwarn(f"[TaskManager] task_flow.home_tag not read ({e}); "
+                          f"home stays {self.START_TAG}")
 
         self.task_dir = task_dir
 

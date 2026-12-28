@@ -93,6 +93,7 @@ class AprilTagDetectionArray:
 rmm.AprilTagDetection, rmm.AprilTagDetectionArray = AprilTagDetection, AprilTagDetectionArray
 sys.modules['robot_msgs'] = rm; sys.modules['robot_msgs.msg'] = rmm
 paths = types.ModuleType('apriltag_nav.paths'); paths.load_yaml_block = lambda k: {}
+paths.MAP_PATH = '/nonexistent/map.yaml'      # no stop-pose nodes: the overlay draws none
 sys.modules['apriltag_nav.paths'] = paths
 
 import robot_camera_node as R  # noqa: E402

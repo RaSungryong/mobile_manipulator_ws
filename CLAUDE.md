@@ -40,6 +40,9 @@ old-number data that must be moved out the day the map changes; figures
 `08_layout_{current,new,compare}.png`). **2026-12-22: a PROPOSAL to keep the wheels off the tag
 plates is open, nothing decided — `14_wheel_clearance_kr.md` (corridor tags 400–405 x, tag 109 +80 mm,
 no wheel on any plate, 129 dropped, charger fixed in x (D-18); dock = reverse on tag 501 proposed, O-23; open items O-20 … O-25). Tag plate = 160 x 160 mm, two 6.6 mm through holes NW + SE (D-16, same day): pivot tags 501–505 / 507 +30 mm proposed; holes 6.6 mm / tap M6 / centres ±67.5 mm (D-17), tap-hole files 10 / 12 / 13 regenerated on the decided 55-tag layout.**
+**2026-12-24: the driving code for the new layout is IN, switched off** (per-tag stop columns, dock = node 590 on tag 500,
+per-tag lines on the front_cam overlay) — `tag_layout_revision/17_driving_code_kr.md`; map.yaml and the tags on the floor are
+still the old layout.
 **KTL certification test (user, 2026-12-10):** the mobile platform must show
 position repeatability ≤ 10 mm, localization error ≤ 10 mm and a top speed
 of 1 m/s on a KTL test report. Plan, evaluation method, readiness and open
@@ -862,6 +865,21 @@ tag, pivot tags, direction changes, the first-hop align and every re-seat
 are unchanged; `via_tag.enabled: false` restores the 2026-09-04 rule,
 `approach_speed: 0` + `pass_without_stop: false` the stops-only step.
 `tools/check_via_tags.py` (38); Work Log 2026-11-11 (two entries).
+
+⚠️ **PER-TAG stop columns and the DOCK stop-pose node since 2026-12-24 (`robot.yaml robot.stop_offset_by_tag`,
+EMPTY as shipped = today's behaviour; NOT YET DRIVEN).** A tag listed there stops on its OWN column (px from cx) in
+BOTH directions, ahead of the 500-series rule and the FWD / REV columns; re-seat (launch, command end, pre-pivot),
+the aim, the hop odom distance and the blind recovery all measure against that column. The rule object is
+`apriltag_nav/stop_columns.py`, shared with `robot_camera_node`, whose overlay draws a short solid line per listed
+tag in view (orange-red; white for a stop-pose node). A map node with `view_tag: N` is a second stop pose on the
+printed tag N: `_store_detections` gives it N's detection under its own id and `get_current_tag_id` picks the node
+whose column the tag is nearest to — the new layout's dock is node 590 on tag 500 (+518 px; **the new tag plates are 3 mm
+thick (user, 2026-12-28): on the re-lay day `robot.tag_thickness` 0.003 and `ground_plane.front_cam.height_m` 0.300 go in
+together with the table — the table's px assume them**). The new layout's map
+is `config/map_new_layout.yaml` (generated, read by nothing); the table, `navifra.charging.dock_tag` and
+`task_flow.home_tag` (go_home's target, default 500) are set on the day the tags are re-laid —
+`docs/discussions/tag_layout_revision/17_driving_code_kr.md`. `tools/check_stop_columns.py` (41),
+`tools/check_stop_column_overlay.py` (10); Work Log 2026-12-24.
 
 ⚠️ **FINAL-TAG align band since 2026-12-16 (`robot.yaml final_align`, NOT YET DRIVEN):** the align that leaves
 the base at a command's LAST tag (work tags 100-199) uses 0.1 deg and up to 5 passes; every other align keeps
@@ -2381,6 +2399,75 @@ Newest first. **Append an entry for every session that changes this workspace.**
 Record the *reasoning* and what was *verified*, not a file diff — the diff is in
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
+
+### 2026-12-28 — New tag plates are 3 mm thick: stop-column table recomputed, dock frame margin shrinks to 4.5 mm (offline only)
+
+User asked whether the driving code of 12-24 accounts for the plates going 1 mm -> 3 mm. It did not (tag layout O-29 was open).
+The lens stays 0.303 m above the floor, so the plane the corners lie on is 0.300 m below it instead of 0.302: 2501 px/m
+instead of 2484. `tools/make_new_layout_map.py` (`TAG_THICKNESS_M` 0.003, `LENS_ABOVE_FLOOR_M` 0.303) now gives
+**`{109: 250, 500: 13, 501..504 / 506: 75, 505 / 507: 405, 590: 518}`** (was 248 / 12 / 75 / 402 / 514) and writes the two
+robot.yaml keys to change on the re-lay day into `map_new_layout.yaml`'s header: `robot.tag_thickness` 0.003 and
+`robot_camera.ground_plane.front_cam.height_m` 0.300 (`T_mb2fc` tz = their sum, unchanged — `tf_chain_tool.py check` must still
+pass). NOT changed in robot.yaml now: the tags on the floor are 1 mm. 0.300 is arithmetic, not a fit. Without the two keys the
+mm scale of every front_cam detection would be 0.66 % off (1.4 mm at the dock).
+
+**Finding:** at the dock tag 500 is 207 mm ahead of the lens; with the 3 mm plate the frame beyond the tag is 11 px (4.5 mm)
+instead of 16 px (6.4 mm), and the plant docks only while the detector needs <= 2 px of it (was 6). The dock scenarios of
+`check_stop_columns.py` run with a 2 px visibility margin now (`DOCK_MARGIN`); with 5 px they fail. V-11 must be done with a 3 mm
+plate; options if it fails are in `tag_layout_revision/17_driving_code_kr.md` (last section), undecided. D-26, O-29 closed.
+Verified offline: `check_stop_columns.py` 41, `check_stop_column_overlay.py` 10, nav_sequencing 20, via_tags 38, final_align 20,
+robot_camera_latency 13 (table empty = unchanged). Not run on the robot.
+
+### 2026-12-24 — Driving code for the new tag layout: per-tag stop columns, the dock as a second stop pose on tag 500, per-tag lines on the overlay — offline only, switched off
+
+User: the tags are about to be laid in the new layout — change the driving algorithm to match, carefully and verified;
+add the per-tag stop line; show each tag's stop line in the UI's front_cam view as a small line in another colour.
+Lab PC (Python 3.12, no ROS). Plan step A1 + A1b of `tag_layout_revision/07_apply_plan_kr.md`; record
+`17_driving_code_kr.md` there (design, results, how to switch on), D-25, O-30 … O-33, V-12. Standing text above
+(*Mobile base split*).
+
+- **Rule in one place:** `apriltag_nav/stop_columns.py` (pure): `StopColumns.offset_px(direction, tag)` = table entry →
+  500-series 0 → FWD / REV. `mobile_controller._stop_offset_px` reads the table first; `_reseat_needed` /
+  `_reseat_to_forward_column` now measure from the tag's own forward column (was "0.08 m ahead of the lens": it would
+  have driven 162 mm forward at every stop on 505 / 507 and 100 mm on 109). Nothing else needed changing: the aim,
+  `_odom_distance_for_hop`, `_reseat_before_pivot`, the blind recovery and `calculate_robot_pose` already go through
+  `_stop_target_fore_m` / the live fore-aft.
+- **Dock (D-20) = a stop-pose node, my design:** map node 590 `{x, y of tag 500, view_tag: 500}` + edges 500 <-> 590; the
+  controller copies tag 500's detection under id 590, so every "tag N" code path works for the node and only its column
+  differs. 590 is not a printable tag36h11 id (0-586). `get_current_tag_id` -> `_node_standing_on` (nearest column);
+  a node hop passes `max_overrun_m` (`view_node_overrun_m` 0.02) so a reverse toward the charger cannot crawl on when
+  the tag leaves the view. `TaskManager.START_TAG` takes `task_flow.home_tag` when set.
+- **Table values recomputed at the camera's real scale.** The layout documents' 247 / 74 / 400 / 511 px come from
+  "400 px = 162 mm" (2469 px/m); CameraInfo fx 750.24 over 0.302 m is 2484 px/m. `tools/make_new_layout_map.py` derives
+  the px from the metres: `{109: 248, 500: 12, 501..504 / 506: 75, 505 / 507: 402, 590: 514}` (1 mm plates; superseded 12-28) and writes
+  `config/map_new_layout.yaml` (53 tags + node 590, 106 edges). The documented numbers would stop 0.2-1.3 mm short (O-30).
+- **Overlay:** `draw_overlay(..., tag_lines=)`: for a tag in view with its own column a short solid line on that column
+  at the tag's row, a little taller than the tag, with end caps and `109 stop +100 mm`; orange-red = the tag, white =
+  a stop-pose node on it (`590 (on 500) stop +207 mm`). The dashed FWD / REV columns are unchanged. With the table
+  empty the picture is pixel-identical to before.
+
+Verified offline: new `tools/check_stop_columns.py` **41** — the real controller + MapManager on the new map against
+check_nav_sequencing's plant at fx 750.24: every node's tag position minus (0.55 + column) = the design stop pose
+(0.19 mm worst), every move edge's planned odom distance = the distance between design stop poses (0.36 mm); dock
+recognised as 590, CHARGE on the dock moves nothing, dock <-> entry 0.202 m (2.8 / 3.1 mm); zone B from the dock to
+109 (reverse arrival on its column, no re-seat), 107 (old REV + end re-seat), back through 108 / 109 / 504 and the pivot
+onto the dock; zone C 501 -> 505 -> 110 and back with NO re-seat on 505; control without 505 in the table ends 159 mm
+off; corridor 0.67-0.94 m hops; zone D; zone E; forward final arrival on 109 — all within 5 mm / 0.25 deg of the
+design stop poses (8 mm for the dock after the zone B pivot). New `tools/check_stop_column_overlay.py` **10**. Unchanged
+with the table empty: nav_sequencing 20, via_tags 38, blind_recovery 20, front_cam_guard 31, robot_pose_heading 20,
+robot_pose_live 30, final_align 20, calibrated_tag_z_yaw 42, charging_manager 37, robot_camera_latency 13 (its paths
+stub gained MAP_PATH), ground_plane 15, scan_resume 149, speed_test 44; pyflakes clean. `check_task_discovery` not run
+(no pandas on this PC). **Not run on the robot; nothing is active until the table is filled.** A restart of the
+stack loads the new code with the empty table (behaviour unchanged).
+
+Found by the checks, all in 17: (1) the dock column leaves 16 px (6.4 mm) of frame beyond the tag; the plant's reverse
+rests 8 px past the column and docking works only while the detector needs <= 6 px — and a tag out of view at the dock
+fails the arrival align AND the next command (V-11 first; lower 590's value or the "charging = docked" rule otherwise);
+(2) zone D's first reverse hop is 1.43-1.45 m, not 1.29 (REV column), O-33; (3) ~6 mm lateral at the dock after the zone
+B pivot (504's stop y 3.03 vs the corridor's 3.02, O-17), same structure as today. **Not done:** the five tools that
+compute a stop pose as tag − 0.55 m (`map_stop_poses.py`, `generate_calibration_artifacts.py`,
+`tip_check.design_stop_pose`, `plate_calib/plan.py`, `retarget_joint_paths.py`) do not know the columns — 109 is a WORK
+tag and would come out 100 mm off (O-32); plan steps A2 / A3 / A4 / A6. Python 3.8 was written for, not run.
 
 ### 2026-12-21 — KTL item 1: P1 / P2 re-taught (tags 25 / 26 were moved); all three items re-run by the user the same day
 

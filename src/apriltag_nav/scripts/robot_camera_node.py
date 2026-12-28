@@ -41,6 +41,11 @@ Publishes:
                      robot.center_x_stop_offset_reverse (robot.yaml), the
                      columns mobile_controller stops the tag on — so the
                      operator sees the target the drive is aiming at.
+                     A tag in view that has its OWN stop column
+                     (robot.stop_offset_by_tag) gets a short solid line
+                     on that column at the tag's row (orange-red), and a
+                     stop-pose node on it (map.yaml view_tag, the dock)
+                     one more (white).
                      Rendered only while subscribed to.
 Serves (one per camera, always advertised — even while that camera is off):
   /robot_camera/<NAME>/set_enabled   std_srvs/SetBool
@@ -106,6 +111,8 @@ except ImportError:
 
 from robot_msgs.msg import AprilTagDetection, AprilTagDetectionArray
 from apriltag_nav.paths import load_yaml_block as _load_yaml_block
+from apriltag_nav.paths import MAP_PATH
+from apriltag_nav.stop_columns import StopColumns, load_view_nodes, overlay_lines
 
 
 _FONT = cv2.FONT_HERSHEY_SIMPLEX
@@ -114,6 +121,8 @@ _MARK = (0, 255, 0)           # tag marker + leader line
 _TEXT = (0, 255, 255)         # BGR yellow — all overlay text
 _STOP_FWD = (255, 200, 0)     # BGR cyan-blue — forward stop column
 _STOP_REV = (255, 0, 255)     # BGR magenta — reverse stop column
+_STOP_TAG = (0, 110, 255)     # BGR orange-red — a tag's OWN stop column
+_STOP_NODE = (255, 255, 255)  # BGR white — a stop-pose node on the tag (dock)
 
 
 def _rot_from_matrix(m):
@@ -157,8 +166,11 @@ class _CameraTagWorker:
                  tag_family, tag_size, bridge, driver_service, enabled,
                  quad_decimate=1.0, stop_columns=None, ground_plane=None,
                  detect_max_hz=None, detector_threads=1, overlay_hz=10.0,
-                 intrinsics_override=None):
+                 intrinsics_override=None, tag_lines=None):
         self.name = name
+        # tag_id -> [(label, offset_px, kind)]: the per-tag stop lines the
+        # overlay draws for a tag in view (navigation camera only).
+        self.tag_lines = tag_lines
         # Intrinsics override (2026-09-21, robot.yaml robot_camera.
         # intrinsics_override.<cam>): the frame is REMAPPED with its (K, D)
         # before detection and the detections are published in that
@@ -438,7 +450,8 @@ class _CameraTagWorker:
         out_msg = self.bridge.cv2_to_imgmsg(
             draw_overlay(frame, detections, self.name, self.camera_params,
                          self.stop_columns,
-                         ground_height=(self.ground.h if self.ground is not None else None)),
+                         ground_height=(self.ground.h if self.ground is not None else None),
+                         tag_lines=self.tag_lines),
             "bgr8")
         out_msg.header = src_header
         self.overlay_pub.publish(out_msg)
@@ -454,7 +467,7 @@ def _edge_angle_deg(corners):
 
 
 def draw_overlay(cv_img, detections, name, camera_params, stop_columns=None,
-                 ground_height=None):
+                 ground_height=None, tag_lines=None):
     """Annotated copy of the frame (2026-09-09 layout, user request):
 
     * crosshair on the calibrated principal point — with the ground-plane
@@ -472,6 +485,13 @@ def draw_overlay(cv_img, detections, name, camera_params, stop_columns=None,
                                         crosshair — pose_x / pose_y in mm
           degree: +0.16                 corner0->corner1 edge vs the
                                         horizontal centre line, 0 = square
+    * per tag with its OWN stop column (`tag_lines(tag_id)` ->
+      [(label, offset_px, kind)], 2026-12-24): a short SOLID vertical line
+      on that column, centred on the tag's row and a little taller than
+      the tag, labelled `<id> stop +100 mm` — orange-red for the tag's own
+      column, white for a stop-pose node on it (the dock). The tag is on
+      its stop line when its centre marker sits on that short line; the
+      dashed FWD / REV columns do not apply to such a tag.
     No pixel numbers anywhere. `stop_columns` is {'FWD': px, 'REV': px,
     'REV_skip': 'lo-hi, ...'} from the calibrated cx, exactly as
     mobile_controller computes `target_x = cx + offset`.
@@ -522,6 +542,30 @@ def draw_overlay(cv_img, detections, name, camera_params, stop_columns=None,
         cv2.line(img, (cx_img, cy_img), (tx, ty), _MARK, 1)
         cv2.circle(img, (tx, ty), 6, _MARK, -1)
         cv2.putText(img, f"ID {d.id}", (tx + 14, ty - 12), _FONT, 1.2, _TEXT, 3)
+
+        # The tag's own stop line(s): short, solid, at the tag's row.
+        for n_line, (label, off, kind) in enumerate(tag_lines(d.id) if tag_lines else ()):
+            col = int(round(cx_cal + float(off)))
+            if not 2 <= col <= w - 3:
+                continue
+            # just taller than the tag, so both ends show past its pattern
+            half = 70
+            if len(d.corners) == 8:
+                c = np.asarray(d.corners, dtype=float).reshape(4, 2)
+                half = int(round(0.5 * float(np.max(c[:, 1]) - np.min(c[:, 1])))) + 14
+            half = max(40, min(half, 140))
+            colour = _STOP_NODE if kind == 'node' else _STOP_TAG
+            y0, y1 = max(0, ty - half), min(h - 1, ty + half)
+            cv2.line(img, (col, y0), (col, y1), (0, 0, 0), 6)
+            cv2.line(img, (col, y0), (col, y1), colour, 3)
+            for yy in (y0, y1):                              # end caps
+                cv2.line(img, (col - 9, yy), (col + 9, yy), colour, 3)
+            text = f"{label} stop {float(off) * z_ref / fx * 1000.0:+.0f} mm"
+            (tw, th), _ = cv2.getTextSize(text, _FONT, 0.6, 2)
+            lx = col + 12 if col + 12 + tw <= w - 4 else max(4, col - 12 - tw)
+            ly = y0 - 8 - n_line * 22 if y0 - 8 - n_line * 22 > th + 4 else min(h - 6, y1 + th + 8 + n_line * 22)
+            cv2.putText(img, text, (lx, ly), _FONT, 0.6, (0, 0, 0), 4)
+            cv2.putText(img, text, (lx, ly), _FONT, 0.6, colour, 2)
 
         # mm from the crosshair: the detection's floor position (pose_x
         # fore / pose_y right, already nadir-relative with the correction;
@@ -586,6 +630,16 @@ class RobotCameraNode:
             f"{int(r[0])}-{int(r[1])}" for r in skip
             if isinstance(r, (list, tuple)) and len(r) >= 2)
 
+        # Per-tag stop lines: the same rule object mobile_controller stops
+        # on (apriltag_nav.stop_columns) + the stop-pose nodes of map.yaml.
+        columns = StopColumns(robot_cfg)
+        _n2t, tag_to_nodes, map_problems = load_view_nodes(MAP_PATH)
+        for msg in columns.problems + map_problems:
+            rospy.logwarn(f"[RobotCamera] stop columns: {msg}")
+
+        def nav_tag_lines(tag_id):
+            return overlay_lines(columns, tag_to_nodes, tag_id)
+
         bridge = CvBridge()
 
         # A worker is built for every camera, enabled or not: a disabled one
@@ -615,7 +669,8 @@ class RobotCameraNode:
                 detect_max_hz=hz_cfg.get(name),
                 detector_threads=threads_cfg.get(name, 1),
                 overlay_hz=overlay_hz,
-                intrinsics_override=IntrinsicsOverride.from_dict(name, intr_cfg.get(name)))
+                intrinsics_override=IntrinsicsOverride.from_dict(name, intr_cfg.get(name)),
+                tag_lines=(nav_tag_lines if name == 'front_cam' else None))
 
         active = [n for n, w in self.workers.items() if w.enabled]
         if not active:

@@ -983,7 +983,7 @@ function makeCell(cam) {
     on.title = '/robot_camera/' + cam + '/set_enabled — stops the detector AND the vendor stream';
     const onL = document.createElement('label'); onL.appendChild(on); onL.append(' on');
     const tags = document.createElement('input'); tags.type = 'checkbox'; tags.checked = true;
-    tags.title = 'Show the detector overlay (tag ID, offset from the optical axis, rpy) instead of the raw image';
+    tags.title = 'Show the detector overlay (tag ID, offset from the optical axis, rpy; on front_cam the dashed FWD / REV stop columns and, for a tag with its own stop column, a short solid line on it — orange-red = the tag, white = a stop-pose node such as the dock) instead of the raw image';
     const tagsL = document.createElement('label'); tagsL.appendChild(tags); tagsL.append(' tags');
     const lbl = document.createElement('span'); lbl.className = 'tags'; lbl.textContent = 'tags: —';
     ctl.append(onL, tagsL, lbl);
