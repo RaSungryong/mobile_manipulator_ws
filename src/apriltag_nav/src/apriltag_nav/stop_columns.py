@@ -30,6 +30,11 @@ printable tag36h11 id (0 ... 586).
 """
 
 TAG36H11_MAX_ID = 586
+# front_cam fx (px) for OFFLINE tools, which have no CameraInfo: the driver's
+# K[0] at 1280x720 (results/ktl_test/20261221_134905_localization/camera.yaml).
+# The controller itself uses the live CameraInfo. `robot.front_cam_fx_px`
+# in robot.yaml overrides it.
+NOMINAL_FRONT_CAM_FX = 750.24
 
 
 def _ranges(raw):
@@ -98,6 +103,30 @@ class StopColumns(object):
         if 'backward' not in str(direction):
             return self.forward
         return self.reverse
+
+
+def px_per_m(robot_yaml):
+    """front_cam's px per metre on the tag-top plane, from a whole robot.yaml
+    dict: fx / robot_camera.ground_plane.front_cam.height_m."""
+    cfg = robot_yaml or {}
+    fx = float((cfg.get('robot') or {}).get('front_cam_fx_px') or NOMINAL_FRONT_CAM_FX)
+    gp = (((cfg.get('robot_camera') or {}).get('ground_plane') or {}).get('front_cam') or {})
+    h = float(gp.get('height_m') or 0.302)
+    return fx / h
+
+
+def rest_fore_m(robot_yaml, tag_id):
+    """Metres the tag rests AHEAD of the lens when the base stands on the
+    tag's at-rest stop pose - the pose arm work is done from: the tag's own
+    column when it has one, else the forward column (a reverse arrival is
+    re-seated onto it before a command returns). 0.0 for every tag of a
+    robot.yaml without `stop_offset_by_tag` and with center_x_stop_offset 0.
+
+    For the tools that compute a stop pose without driving (stop-pose tables,
+    calibration plans): base = tag - (camera_offset + rest_fore_m) * heading.
+    """
+    cols = StopColumns((robot_yaml or {}).get('robot'))
+    return cols.offset_px('forward', tag_id) / px_per_m(robot_yaml)
 
 
 def view_nodes_from_tags(tags):

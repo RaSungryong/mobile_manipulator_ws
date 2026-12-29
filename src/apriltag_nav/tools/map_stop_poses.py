@@ -50,6 +50,7 @@ WS = os.path.dirname(os.path.dirname(PKG))          # <ws>/src/apriltag_nav -> <
 sys.path.insert(0, os.path.join(PKG, 'src'))
 
 from apriltag_nav.ground_plane import T_tilted_to_level  # noqa: E402
+from apriltag_nav.stop_columns import rest_fore_m         # noqa: E402
 
 ZONE_HEADING = {'A': 0.0, 'DOCK': 0.0, 'B': 90.0, 'D': 90.0, 'C': -90.0, 'E': -90.0}
 
@@ -145,8 +146,11 @@ def main():
         tx, ty = float(tag['x']), float(tag['y'])
         # lens nadir is over the tag; the base centre is cam_offset behind it
         # (and cam_lateral to the left of the lens, if ever non-zero)
-        bx = tx - cam_offset * ux + cam_lateral * rx
-        by = ty - cam_offset * uy + cam_lateral * ry
+        # ... plus the distance the tag rests AHEAD of the lens there, for a
+        # tag with its own stop column (robot.yaml stop_offset_by_tag)
+        fore = rest_fore_m(robot, tid)
+        bx = tx - (cam_offset + fore) * ux + cam_lateral * rx
+        by = ty - (cam_offset + fore) * uy + cam_lateral * ry
         rows.append({
             'tag_id': int(tid), 'zone': zone, 'type': tag.get('type', ''),
             'name': tag.get('name', ''),
@@ -154,6 +158,7 @@ def main():
             'tag_yaw_deg': '' if tag.get('yaw') is None else f"{float(tag['yaw']):.2f}",
             'lane_heading_deg': f"{ZONE_HEADING[zone]:.0f}",
             'laying_delta_deg': f"{delta:.2f}",
+            'tag_ahead_of_lens_m': f"{fore:.4f}",
             'base_x_m': f"{bx:.4f}", 'base_y_m': f"{by:.4f}",
             'base_yaw_deg': f"{wrap180(heading):.2f}",
         })

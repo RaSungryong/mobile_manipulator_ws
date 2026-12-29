@@ -822,6 +822,12 @@ robot:
   # 100 mm = 250 px — the values below assume that, and tag_thickness 0.003
   # + ground_plane.front_cam.height_m 0.300 must be set the same day.)
   #
+  # The tools that compute a stop pose without driving (map_stop_poses.py,
+  # retarget_joint_paths.py, plate_calib/plan.py, generate_calibration_
+  # artifacts.py, robot_ui tip_check) read this table too
+  # (stop_columns.rest_fore_m: px -> m with fx 750.24, or
+  # `front_cam_fx_px` here if the camera's fx ever changes).
+  #
   # ⚠️ EMPTY for the tag layout that is on the floor today. Fill it ONLY on
   # the day the tags are re-laid and map.yaml is swapped — a value entered
   # before that parks the base that far from its stop pose. The values of

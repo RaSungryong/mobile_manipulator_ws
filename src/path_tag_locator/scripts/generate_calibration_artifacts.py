@@ -41,6 +41,8 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from apriltag_nav import paths as nav_paths
+from apriltag_nav.stop_columns import rest_fore_m
 from apriltag_nav.tf_chain import tip_offset_mm
 from path_tag_locator.calibration.view_pose import compute_view_tcp
 from path_tag_locator.chain import compensate_T_ab2mb
@@ -115,12 +117,25 @@ def rz(deg):
     return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
 
 
-def stop_pose(info):
-    """Robot-centre stop (x, y, heading_deg) for a floor tag."""
+_ROBOT_YAML = None
+
+
+def _robot_yaml():
+    global _ROBOT_YAML
+    if _ROBOT_YAML is None:
+        with open(nav_paths.CONFIG_PATH) as f:
+            _ROBOT_YAML = yaml.safe_load(f) or {}
+    return _ROBOT_YAML
+
+
+def stop_pose(info, tag_id=None):
+    """Robot-centre stop (x, y, heading_deg) for a floor tag. A tag with its
+    own stop column (robot.yaml stop_offset_by_tag) rests that far AHEAD of
+    the lens, so the base stands that much further behind it."""
     heading = ZONE_HEADING_DEG[info["zone"]]
     hx, hy = math.cos(math.radians(heading)), math.sin(math.radians(heading))
-    return (info["x"] - CAMERA_OFFSET_M * hx,
-            info["y"] - CAMERA_OFFSET_M * hy, heading)
+    d = CAMERA_OFFSET_M + (rest_fore_m(_robot_yaml(), tag_id) if tag_id is not None else 0.0)
+    return (info["x"] - d * hx, info["y"] - d * hy, heading)
 
 
 def t_world2mb(stop_x, stop_y, heading_deg):
@@ -324,7 +339,7 @@ def main():
                 "facing that corridor (%s)" % (tid, zone, ref_id,
                                                sorted(column)))
         _PLATE_TAG_IDS.setdefault(plate, set()).add(tid)
-        sx, sy, heading = stop_pose(info)
+        sx, sy, heading = stop_pose(info, tid)
         # Camera yaw about the tag normal is free: sweep it and keep the
         # pose whose FLANGE sits closest to the arm base.
         best = None

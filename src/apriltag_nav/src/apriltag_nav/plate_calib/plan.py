@@ -64,15 +64,26 @@ class Stop(object):
         return 'Stop(tag %d, zone %s, plate %d, y %+.0f)' % (self.tag, self.zone, self.plate, self.stop_y)
 
 
-def stop_for_tag(tag, map_tags=None):
+STOP_GRID_MM = 50.0                          # nominal stops lie on a 50 mm grid (old layout x00, new layout x50 / x00)
+
+
+def stop_for_tag(tag, map_tags=None, robot_yaml=None):
     """The Stop of a WORK tag, from map.yaml (zone and y).  The stop is
-    0.55 m behind the tag along the lane heading (+y in B / D, -y in C / E);
-    y is snapped to the 100 mm grid because the plan is nominal."""
+    0.55 m behind the tag along the lane heading (+y in B / D, -y in C / E),
+    plus the distance the tag rests ahead of the lens when it has its own
+    stop column (robot.yaml stop_offset_by_tag; `robot_yaml` = that file as
+    a dict, read from disk when None); y is snapped to the 50 mm grid
+    because the plan is nominal (100 mm until 2026-12-29: the new layout's
+    stops are on x50 and round() sends 22.5 to 22)."""
+    import yaml
+    from apriltag_nav import paths
+    from apriltag_nav.stop_columns import rest_fore_m
     if map_tags is None:
-        import yaml
-        from apriltag_nav import paths
         with open(paths.MAP_PATH) as f:
             map_tags = yaml.safe_load(f)['tags']
+    if robot_yaml is None:
+        with open(paths.CONFIG_PATH) as f:
+            robot_yaml = yaml.safe_load(f) or {}
     info = map_tags.get(int(tag)) or map_tags.get(str(tag))
     if info is None:
         raise KeyError('tag %s is not in the map' % tag)
@@ -80,8 +91,9 @@ def stop_for_tag(tag, map_tags=None):
     if zone not in ZONES:
         raise ValueError('tag %s is in zone %r, not beside a plate (B / C / D / E)' % (tag, zone))
     heading = +1.0 if zone in ('B', 'D') else -1.0
-    stop_y = float(info['y']) * 1000.0 - heading * CAMERA_OFFSET_M * 1000.0
-    return Stop(tag, zone, round(stop_y / 100.0) * 100.0)
+    behind_mm = (CAMERA_OFFSET_M + rest_fore_m(robot_yaml, tag)) * 1000.0
+    stop_y = float(info['y']) * 1000.0 - heading * behind_mm
+    return Stop(tag, zone, math.floor(stop_y / STOP_GRID_MM + 0.5) * STOP_GRID_MM)
 
 
 class Crossing(object):

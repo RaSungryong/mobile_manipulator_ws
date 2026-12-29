@@ -2400,6 +2400,25 @@ Record the *reasoning* and what was *verified*, not a file diff — the diff is 
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
 
+### 2026-12-29 — The five tools that compute a stop pose without driving follow the per-tag stop columns (tag layout O-32)
+
+User: "고쳐줘". `stop_columns.rest_fore_m(robot_yaml, tag)` = metres the tag rests ahead of the lens at its at-rest stop pose
+(own column, else the forward column; px -> m with `NOMINAL_FRONT_CAM_FX` 750.24 or `robot.front_cam_fx_px`, and
+`ground_plane.front_cam.height_m`); base = tag - (0.55 + that) x heading in `tools/map_stop_poses.py` (new CSV column
+`tag_ahead_of_lens_m`), `retarget_joint_paths.stop_poses_from_map`, `plate_calib.plan.stop_for_tag(tag, map_tags, robot_yaml)`,
+`generate_calibration_artifacts.stop_pose(info, tag_id)`, `robot_ui.tip_check.design_stop_pose`. With the shipped (empty) table
+every tag gives 0, i.e. the old arithmetic. One more change in the plate plan: the nominal stop y snaps to a **50 mm** grid
+(`STOP_GRID_MM`, floor(x + 0.5)), not 100 — the new layout's stops are on x50 and `round(22.5)` is 22.
+
+Verified offline: new `tools/check_stop_pose_tools.py` **16** (shipped config + the map on the floor: all five equal the old rule
+for every tag, the plate plan's stop y for the 51 work tags unchanged; re-lay-day config — new map, table, 0.300 m: all 39 work tags
+on the design stop poses of `07_new_layout_tags.csv`, 109 at (-1.7100, 2.2500), dock node -1.9121; control without the table: 109
+100 mm off), `check_plate_calib.py` 158, `check_stop_columns.py` 41, overlay 10, nav_sequencing 20. `retarget_joint_paths` and
+`tip_check` were imported with ROS modules stubbed; **`check_plate_calib_rig.py`, `check_tip_tour.py`,
+`check_retarget_joint_paths.py` cannot run on the lab PC (no rospy) — run them on the robot PC.** Not done (plan A2 / A3): the plate
+plan's end stops at +-2250 (`_lane_features` / `end_stop_neighbour` are written for +-2000 / +-2400), `REF_RANGES` pairing,
+`tip_touch_cross_tags.py`'s stop list.
+
 ### 2026-12-28 — New tag plates are 3 mm thick: stop-column table recomputed, dock frame margin shrinks to 4.5 mm (offline only)
 
 User asked whether the driving code of 12-24 accounts for the plates going 1 mm -> 3 mm. It did not (tag layout O-29 was open).
@@ -2464,7 +2483,7 @@ Found by the checks, all in 17: (1) the dock column leaves 16 px (6.4 mm) of fra
 rests 8 px past the column and docking works only while the detector needs <= 6 px — and a tag out of view at the dock
 fails the arrival align AND the next command (V-11 first; lower 590's value or the "charging = docked" rule otherwise);
 (2) zone D's first reverse hop is 1.43-1.45 m, not 1.29 (REV column), O-33; (3) ~6 mm lateral at the dock after the zone
-B pivot (504's stop y 3.03 vs the corridor's 3.02, O-17), same structure as today. **Not done:** the five tools that
+B pivot (504's stop y 3.03 vs the corridor's 3.02, O-17), same structure as today. **Not done (done 2026-12-29, entry above):** the five tools that
 compute a stop pose as tag − 0.55 m (`map_stop_poses.py`, `generate_calibration_artifacts.py`,
 `tip_check.design_stop_pose`, `plate_calib/plan.py`, `retarget_joint_paths.py`) do not know the columns — 109 is a WORK
 tag and would come out 100 mm off (O-32); plan steps A2 / A3 / A4 / A6. Python 3.8 was written for, not run.

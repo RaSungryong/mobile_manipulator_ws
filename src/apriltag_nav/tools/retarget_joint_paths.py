@@ -72,6 +72,7 @@ sys.path.insert(0, HERE)
 
 from apriltag_nav import paths, tf_chain                      # noqa: E402
 from apriltag_nav.arm_fk import ArmChain                      # noqa: E402
+from apriltag_nav.stop_columns import rest_fore_m             # noqa: E402
 from map_stop_poses import ZONE_HEADING, laying_delta_deg, wrap180   # noqa: E402
 
 from apriltag_nav.task_manager import TaskManager             # noqa: E402
@@ -263,8 +264,9 @@ def stop_poses_from_map(map_path, robot_cfg):
             continue
         heading = ZONE_HEADING[zone] + laying_delta_deg(tag, use_yaw)
         h = math.radians(heading)
-        out[int(tid)] = (float(tag['x']) - off * math.cos(h) + lat * math.sin(h),
-                         float(tag['y']) - off * math.sin(h) - lat * math.cos(h),
+        d = off + rest_fore_m(robot_cfg, tid)      # a tag with its own stop column rests ahead of the lens
+        out[int(tid)] = (float(tag['x']) - d * math.cos(h) + lat * math.sin(h),
+                         float(tag['y']) - d * math.sin(h) - lat * math.cos(h),
                          wrap180(heading))
     return out
 

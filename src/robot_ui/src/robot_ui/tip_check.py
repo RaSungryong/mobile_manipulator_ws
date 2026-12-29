@@ -59,6 +59,7 @@ from scipy.spatial.transform import Rotation as R
 
 from apriltag_nav import paths, tf_chain
 from apriltag_nav.arm_transform import transform_world_to_arm
+from apriltag_nav.stop_columns import rest_fore_m
 
 PLATE_TOP_ABOVE_FLOOR_M = 0.080     # world z=0 (plate top) is 80 mm above the floor
 
@@ -224,7 +225,8 @@ def tip_world_m(s, tip_arm_mm, tip_target_arm_mm, R_AW):
 
 
 def design_stop_pose(tag):
-    """Design stop for a dry run: 0.55 m behind the tag along the lane.
+    """Design stop for a dry run: 0.55 m (plus the tag's own stop column, if
+    it has one) behind the tag along the lane.
     Zones B / D face +y (theta +90), C / E face -y (theta -90) — the
     headings mobile_controller assigns per zone; anything else is treated
     as B. Checked 2026-09-28: a zone-B and a zone-C tag each land at the
@@ -233,10 +235,14 @@ def design_stop_pose(tag):
         m = yaml.safe_load(f)
     tags = m.get('tags', m)
     t = tags[int(tag)]
+    # a tag with its own stop column (robot.yaml stop_offset_by_tag) rests
+    # that far ahead of the lens at its stop pose
+    with open(paths.CONFIG_PATH) as f:
+        d = 0.55 + rest_fore_m(yaml.safe_load(f) or {}, tag)
     if str(t.get('zone', 'B')).upper() in ('C', 'E'):
-        sx, sy, th = float(t['x']), float(t['y']) + 0.55, -90.0
+        sx, sy, th = float(t['x']), float(t['y']) + d, -90.0
     else:
-        sx, sy, th = float(t['x']), float(t['y']) - 0.55, 90.0
+        sx, sy, th = float(t['x']), float(t['y']) - d, 90.0
     return _Pose(-sy, -sx, th)
 
 

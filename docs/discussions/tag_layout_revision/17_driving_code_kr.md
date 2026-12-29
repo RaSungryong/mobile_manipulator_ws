@@ -162,3 +162,35 @@ front_cam 의 태그 오버레이 (웹 UI 의 기본 front_cam 화면) 에서, *
 - 정반의 십자 태그, 탭 구멍 도면, 바퀴 여유 계산은 두께와 무관하다. 포즈 모드의 태그 z (`use_tag_z`) 는 꺼져 있어 영향 없다.
 - 검증: `check_stop_columns.py` 41개, `check_stop_column_overlay.py` 10개 (검사의 카메라 모델이 0.300 m 를 쓴다. 도크 시나리오의
   가시성 여유를 5 px 에서 2 px 로 낮춰야 통과했다 — 위의 발견 그대로다). 기존 주행 검사는 표가 빈 상태에서 그대로 통과.
+
+## 2026-12-29 추가: 정지 자세를 미리 계산하는 도구 다섯 곳 (O-32)
+
+사용자: "고쳐줘". 다섯 곳이 각자 "태그 − 0.55 m" 로 계산하던 것을, 공통 함수 `stop_columns.rest_fore_m(robot.yaml, 태그)` 를
+더하도록 바꿨다. 이 함수는 그 태그가 정지 자세에서 렌즈보다 얼마나 앞에 놓이는지(m)를 준다: 표에 있는 태그는 자기 선,
+나머지는 전진 기준선(0). 표가 비어 있으면 모든 태그가 0 이라 결과가 전과 같다.
+
+| 도구 | 바꾼 것 |
+|---|---|
+| `tools/map_stop_poses.py` | 정지 자세 = 태그 − (0.55 + 앞 거리). 출력 CSV 에 `tag_ahead_of_lens_m` 열 추가 |
+| `tools/retarget_joint_paths.py` (`stop_poses_from_map`) | 같은 식 |
+| `plate_calib/plan.py` (`stop_for_tag`) | 같은 식. 그리고 정지 y 를 100 mm 가 아니라 **50 mm 격자**에 맞춘다 (새 배치의 정지 위치는 ±250, ±750 … 이고 파이썬의 `round(22.5)` 는 22 다) |
+| `path_tag_locator/scripts/generate_calibration_artifacts.py` (`stop_pose`) | 같은 식 |
+| `robot_ui/tip_check.py` (`design_stop_pose`) | 같은 식 |
+
+px → m 환산에는 카메라 fx 가 필요한데 오프라인 도구에는 CameraInfo 가 없다. `stop_columns.NOMINAL_FRONT_CAM_FX` 750.24 를 쓰고,
+카메라가 바뀌면 `robot.front_cam_fx_px` 로 덮어쓴다 (fx 0.1 % 오차 = 109 에서 0.1 mm). 렌즈 높이는 robot.yaml 의
+`ground_plane.front_cam.height_m` 를 읽으므로 3 mm 판 설정(0.300)을 넣으면 그대로 따라간다.
+
+검증 `tools/check_stop_pose_tools.py` — 16개 통과:
+
+- 지금 설정(표 비어 있음) + 지금 맵: 다섯 도구 모두 모든 태그에서 이전 계산과 같다 (정반 계획은 작업 태그 51개의 정지 y 가 전과 같음).
+- 태그를 놓는 날의 설정(새 맵 + 표 + 0.300 m): 작업 태그 39개가 모두 설계 정지 자세에 온다 (109 는 (−1.7100, 2.2500), 최대 0.03 mm).
+  입구 / 출구 태그 0.2 mm 이내 (px 를 정수로 반올림한 만큼), 도크 노드 590 은 x −1.9121.
+- 대조: 표 없이 새 맵만 쓰면 109 가 100 mm 틀린다 (정반 계획에서는 +2350).
+
+이 PC 에 ROS 가 없어 `retarget_joint_paths` 와 `tip_check` 는 ROS 모듈을 빈 껍데기로 대신해 함수만 검사했다. `check_plate_calib.py`
+158개는 그대로 통과. `check_plate_calib_rig.py`, `check_tip_tour.py`, `check_retarget_joint_paths.py` 는 이 PC 에서 실행되지 않는다
+(rospy 없음) — 로봇 PC 에서 한 번 돌려야 한다.
+
+**남은 것 (07 의 A2 / A3, 이번에 하지 않음):** 정반 계획의 끝 정지 위치 ±2250 처리 (짧은 변 기준 판정이 ±2000 / ±2400 값으로 적혀 있다),
+`generate_calibration_artifacts.py` 의 십자 태그 짝짓기 (`REF_RANGES` 가 옛 번호 범위다), `tip_touch_cross_tags.py` 의 정지 태그 목록.
