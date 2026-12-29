@@ -1235,7 +1235,20 @@ class MobileManipulatorTaskExecutor:
         rospy.loginfo("[TASK] Ensuring arm is at home before task start")
         self.arm.move_to_home()
 
-        self._run_task(task_name, self._current_task)
+        # A STOP, an e-stop abort or a preempting command that arrived while
+        # the arm was going home has set _stop_requested and — STOP / e-stop —
+        # cleared _current_task from the callback thread. Starting the task
+        # from here is wrong, and _run_task(None) killed the executor
+        # (2026-12-29 13:25: CHARGE, STOP 2.6 s later -> len(None), no
+        # orchestrator until the stack restart). Take the items once and do
+        # not start a stopped task.
+        task_items = self._current_task
+        stopped_early = self._stop_requested or task_items is None
+        if stopped_early:
+            rospy.logwarn(f"[TASK] '{task_name}' stopped before it started "
+                          f"(while the arm was going home) — not run")
+        else:
+            self._run_task(task_name, task_items)
 
         self._current_task = None
         self._current_task_name = None
@@ -1243,7 +1256,10 @@ class MobileManipulatorTaskExecutor:
         self._current_groups = None
         self._current_run = None
         self._task_running = False
-        self.state = MobileManipulatorState.IDLE
+        # An e-stop abort during the arm home left ERROR on purpose (the
+        # release takes it back to IDLE, _check_estop_recovery).
+        if not (stopped_early and self.state == MobileManipulatorState.ERROR):
+            self.state = MobileManipulatorState.IDLE
 
         if self._charge_enabled:
             if task_name == 'battery_return' and not self._task_completed:

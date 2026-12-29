@@ -101,7 +101,7 @@ class FakeMobile:
     def __init__(self): self.calls = []; self.fail_goto = False; self.dock_ok = True; self.battery = None
     def move_to_tag(self, tag):
         self.calls.append(('goto', int(tag))); CLK.t += 5.0
-        if int(tag) == 500 and self.battery is not None:
+        if int(tag) == DOCK and self.battery is not None:
             self.battery.docked = bool(self.dock_ok)
         return not self.fail_goto
     def drive_distance(self, d, speed=None):
@@ -153,6 +153,13 @@ class Battery:
         self.relay = bool(on); LOG.append(f'/crevis/charging <- {on}')
     def charging(self):
         return self.relay and self.docked
+
+
+# The dock the charging manager drives to: robot.yaml navifra.charging.dock_tag
+# (500 = the dock tag of the old layout; 590 = the stop-pose node on tag 500
+# since the new tag layout was applied, 2026-12-29).
+import yaml as _yaml  # noqa: E402
+DOCK = int(_yaml.safe_load(open(os.path.join(WS, 'config', 'robot.yaml')))['navifra']['charging']['dock_tag'])
 
 
 def make(pct, docked=True, low_battery_return=True):
@@ -250,7 +257,7 @@ def main():
     # run the queued return task to completion
     ticks(ex, 5)
     check('4b return task: lift home -> goto 500 -> /crevis/charging true -> confirmed charging',
-          ex.lift.calls == ['home'] and ('goto', 500) in ex.mobile.calls and b.relay is True and ex._charge_phase == 'charging',
+          ex.lift.calls == ['home'] and ('goto', DOCK) in ex.mobile.calls and b.relay is True and ex._charge_phase == 'charging',
           f'lift {ex.lift.calls} mobile {ex.mobile.calls} relay {b.relay} phase {ex._charge_phase}')
     check('4c lamp magenta while charging', b.lamp[-1] == 'magenta', str(b.lamp[-2:]))
 
@@ -261,7 +268,7 @@ def main():
     b.docked = True
     ticks(ex, 6)
     check('5a completed TASK -> battery_return queued and run -> charging',
-          ex.mobile.calls[:1] == [('goto', 106)] and ('goto', 500) in ex.mobile.calls and ex._charge_phase == 'charging' and b.relay,
+          ex.mobile.calls[:1] == [('goto', 106)] and ('goto', DOCK) in ex.mobile.calls and ex._charge_phase == 'charging' and b.relay,
           f'{ex.mobile.calls} phase {ex._charge_phase}')
     ex, b = make(60.0, docked=False); ex._charge_phase = 'full'
     ex._pending_task_name, ex._pending_task = 'goto_100', [{'tag': 100, 'scan': False}]
@@ -280,21 +287,21 @@ def main():
     ex, b = make(15.0, docked=False); ex._charge_phase = 'full'
     ex._command_cb(types.SimpleNamespace(data='STOP'))
     ticks(ex, 15)
-    check('7a after STOP at 15%: no auto-return', ex._charge_phase == 'stopped' and ('goto', 500) not in ex.mobile.calls, f'{ex._charge_phase} {ex.mobile.calls}')
+    check('7a after STOP at 15%: no auto-return', ex._charge_phase == 'stopped' and ('goto', DOCK) not in ex.mobile.calls, f'{ex._charge_phase} {ex.mobile.calls}')
     ex._pending_task_name, ex._pending_task = 'scan_line_x', [{'tag': 106, 'scan': False}]
     ticks(ex, 3); b.docked = True; ticks(ex, 6)
-    check('7b a user TASK re-arms it: after the task, return + charge', ('goto', 500) in ex.mobile.calls and ex._charge_phase == 'charging', f'{ex.mobile.calls} {ex._charge_phase}')
+    check('7b a user TASK re-arms it: after the task, return + charge', ('goto', DOCK) in ex.mobile.calls and ex._charge_phase == 'charging', f'{ex.mobile.calls} {ex._charge_phase}')
 
     # ---- 8. docking produces no current: ERROR, dock_failed, no retry
     ex, b = make(15.0, docked=False); ex._charge_phase = 'working'
     ex.mobile.dock_ok = False   # contacts never made
     ticks(ex, 3)
-    n_goto = ex.mobile.calls.count(('goto', 500))
+    n_goto = ex.mobile.calls.count(('goto', DOCK))
     check('8a no current after docking: dock_failed, error logged, relay left true for the operator to see',
           ex._charge_phase == 'dock_failed' and n_goto == 1 and any('no charging current' in l for l in LOG),
           f'phase {ex._charge_phase} gotos {n_goto}')
     ticks(ex, 30)
-    check('8b not retried', ex.mobile.calls.count(('goto', 500)) == 1)
+    check('8b not retried', ex.mobile.calls.count(('goto', DOCK)) == 1)
 
     # ---- 9. manager disabled: nothing happens at 25 %
     ex, b = make(15.0, docked=False); ex._charge_enabled = False
@@ -327,7 +334,7 @@ def main():
     b.docked = True
     ticks(ex, 30)
     check('10b it runs: lift home -> goto 500 -> /crevis/charging true -> confirmed',
-          'home' in ex.lift.calls and ('goto', 500) in ex.mobile.calls and b.relay
+          'home' in ex.lift.calls and ('goto', DOCK) in ex.mobile.calls and b.relay
           and ex._charge_phase == 'charging', f'{ex.lift.calls} {ex.mobile.calls} relay={b.relay} {ex._charge_phase}')
     # ---- 11. operator UNDOCK while charging
     ex._command_cb(types.SimpleNamespace(data='UNDOCK'))
@@ -335,7 +342,7 @@ def main():
           ex._pending_task_name == 'battery_undock' and ex._charge_phase == 'stopped')
     ticks(ex, 30)
     check('11b it runs: /crevis/charging false, the base does NOT move, no return afterwards',
-          not b.relay and not any(c[0] == 'drive' for c in ex.mobile.calls) and ex.mobile.calls.count(('goto', 500)) == 1
+          not b.relay and not any(c[0] == 'drive' for c in ex.mobile.calls) and ex.mobile.calls.count(('goto', DOCK)) == 1
           and ex._charge_phase == 'stopped', f'relay={b.relay} {ex.mobile.calls} {ex._charge_phase}')
     # ---- 11c. CHARGE again from the dock: relay on, confirmed, no extra drive
     # (the robot never left the dock; the FakeMobile's goto returns at once
@@ -422,6 +429,53 @@ def main():
           d2.take_estop_edge() and not d2.take_estop_cleared_edge() and d2.estop_active)
     d2._cb_estop(Bool(False))
     check('13n ... and the PLC reset afterwards is a cleared edge', d2.take_estop_cleared_edge())
+
+    # ---- 14. STOP / e-stop while the arm is going HOME before a task starts
+    # (2026-12-29 13:25: CHARGE, STOP 2.6 s later during the home move ->
+    # _run_task(None) -> TypeError, the executor process died).
+    ex, b = make(55.0, docked=False); ex._charge_phase = 'full'
+    ex._command_cb(types.SimpleNamespace(data='CHARGE'))
+
+    def home_then_stop():
+        ex.arm.calls.append('home')
+        ex._command_cb(types.SimpleNamespace(data='STOP'))
+    ex.arm.move_to_home = home_then_stop
+    crashed = None
+    try:
+        ticks(ex, 3)
+    except Exception as e:      # noqa: BLE001 — the point of the check
+        crashed = repr(e)
+    check('14a STOP during the pre-task arm home: the executor survives', crashed is None, str(crashed))
+    check('14b ... the task is not run: no drive, no lift move, relay untouched',
+          not [c for c in ex.mobile.calls if c[0] in ('goto', 'drive')] and ex.lift.calls == [] and not b.relay,
+          f'mobile {ex.mobile.calls} lift {ex.lift.calls} relay {b.relay}')
+    check('14c ... state IDLE, nothing running or pending, charge phase stopped',
+          ex.state == te.MobileManipulatorState.IDLE and not ex._task_running and ex._current_task is None
+          and ex._pending_task is None and ex._charge_phase == 'stopped',
+          f'state {ex.state} running {ex._task_running} phase {ex._charge_phase}')
+    ex.arm.move_to_home = lambda: ex.arm.calls.append('home')
+    b.docked = True
+    ex._command_cb(types.SimpleNamespace(data='CHARGE'))
+    ticks(ex, 30)
+    check('14d a CHARGE afterwards runs normally (dock, relay on)',
+          ('goto', DOCK) in ex.mobile.calls and b.relay is True, f'{ex.mobile.calls} relay {b.relay}')
+    # the same with a hardware e-stop instead of STOP: survives, state stays ERROR
+    ex, b = make(55.0, docked=False); ex._charge_phase = 'full'
+    ex._command_cb(types.SimpleNamespace(data='TASK scan_test'))
+
+    def home_then_estop():
+        ex.arm.calls.append('home'); ex._abort_for_estop()
+    ex.arm.move_to_home = home_then_estop
+    crashed = None
+    try:
+        ticks(ex, 2)
+    except Exception as e:      # noqa: BLE001
+        crashed = repr(e)
+    check('14e e-stop during the pre-task arm home: survives, ERROR kept, no scan, no drive',
+          crashed is None and ex.state == te.MobileManipulatorState.ERROR and not ex._task_running
+          and not [c for c in ex.mobile.calls if c[0] == 'goto']
+          and not [c for c in ex.arm.calls if isinstance(c, tuple)],
+          f'crashed {crashed} state {ex.state} mobile {ex.mobile.calls} arm {ex.arm.calls}')
 
     n = sum(1 for c in checks if not c)
     print(f'\n{len(checks) - n}/{len(checks)} checks passed')
