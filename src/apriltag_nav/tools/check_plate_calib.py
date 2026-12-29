@@ -795,6 +795,90 @@ if ok15:
     check(st.same_arm_model(None, sensor.SensorModel().describe()) and not st.same_arm_model(None, m15.describe()),
           'a result from before results carried a model counts as the URDF')
 
+# =====================================================================
+section('16. the NEW tag layout (config/map_new_layout.yaml, stops on +-250 ... +-2250; tag layout plan A2)')
+sys.path.insert(0, HERE)
+import copy                                                      # noqa: E402
+import make_new_layout_map as NL                                 # noqa: E402
+with open(os.path.join(HERE, '..', 'config', 'map_new_layout.yaml')) as f:
+    NEW_TAGS = yaml.safe_load(f)['tags']
+with open(os.path.join(HERE, '..', 'config', 'robot.yaml')) as f:
+    NEW_ROBOT = yaml.safe_load(f)
+NEW_ROBOT = copy.deepcopy(NEW_ROBOT)
+NEW_ROBOT['robot']['stop_offset_by_tag'] = dict(NL.build()[2])          # the re-lay day's config
+NEW_ROBOT['robot_camera']['ground_plane']['front_cam']['height_m'] = NL.LENS_HEIGHT_M
+NEW_TABLE = {  # |stop y|: (lane features with their |x|, surface points)
+    250: ([('ew', 450)], 16), 750: ([('ew', 450)], 16), 1250: ([('ew', 450)], 16),
+    1750: ([('ew', 450), ('edge', 860)], 16), 2250: ([('edge', 450)], 11)}
+new_work = sorted(t for t, i in NEW_TAGS.items() if i.get('type') == 'WORK')
+bad, reach_hi, reach_lo, stops = [], 0.0, 1e9, set()
+for tag in new_work:
+    p = pl.plan_for_tag(tag, NEW_TAGS, NEW_ROBOT)
+    s = p.stop
+    stops.add((s.zone, int(s.stop_y)))
+    feats = [(c.kind, int(abs(c.a[0]))) for c in p.crossings[2:]]
+    if abs(s.stop_y) not in NEW_TABLE or (feats, len(p.surface)) != NEW_TABLE[int(abs(s.stop_y))] or s.arm_dist != 1610.0:
+        bad.append((tag, s.stop_y, feats, len(p.surface), s.arm_dist))
+    for c in p.crossings:
+        for x, y in (c.a, c.b):
+            rr = pl.flange_reach(s.side * (y - s.stop_y), s.arm_dist - s.side * x)
+            reach_hi, reach_lo = max(reach_hi, rr), min(reach_lo, rr)
+            if not g.on_land(x, y, 10.0) and c.kind != 'edge':
+                bad.append((tag, 'crossing end off the land', c.step))
+    for x, y in p.surface:
+        if not g.on_land(x, y, pl.MARGIN):
+            bad.append((tag, 'surface point off the land', (x, y)))
+check(len(new_work) == 39 and not bad, 'all 39 work tags plan: lane features, point counts, arm base 1610 mm on both plates %s' % (bad[:3] or ''))
+check(len(stops) == 39 and {abs(y) for _, y in stops} == set(NEW_TABLE), 'their stops are +-250, +-750, +-1250, +-1750, +-2250 (no D north end)')
+check(pl.REACH_MIN <= reach_lo and reach_hi <= pl.REACH_MAX, 'every crossing end within the flange reach band: %.0f .. %.0f mm' % (reach_lo, reach_hi))
+p109 = pl.plan_for_tag(109, NEW_TAGS, NEW_ROBOT)
+check(p109.stop.stop_y == 2250.0 and pl.end_stop_neighbour(p109.stop) is not None
+      and pl.end_stop_neighbour(pl.plan_for_tag(108, NEW_TAGS, NEW_ROBOT).stop) is None,
+      'tag 109 (its own stop column) is the +2250 end stop; 108 (+1750) measures a groove itself')
+check(pl.plan_for_tag(132, MAP_TAGS).stop.arm_dist == 1620.0 and pl.plan_for_tag(144, MAP_TAGS).stop.arm_dist == 1600.0,
+      'the map on the floor: plate 2 arm base distances unchanged (1620 / 1600)')
+
+
+def run_new(tag, session, e2g=None):
+    plan = pl.plan_for_tag(tag, NEW_TAGS, NEW_ROBOT)
+    T = true_pose(plan.stop)
+    rig = sim.SimRig(T, MODEL, chain_err=sim.pose_T(12.0, -9.0, 6.0, 0.4), noise_mm=0.01)
+    out = pr.run_tag(rig, os.path.join(TMP, session), plan, MODEL, edge_to_groove_mm=e2g)
+    return out, plan, T
+
+
+for tag in (103, 106, 114, 125, 133):          # 450 / 550 mm from their groove, both plates, all four zones
+    out, plan, T = run_new(tag, 'new_mid')
+    dp, dyaw, _ = pose_error(out['result'], T) if out['status'] == 'done' else (9, 9, 9)
+    check(out['status'] == 'done' and dp < 0.15 and dyaw < 0.01 and out['result']['y_source'] == 'groove',
+          'tag %d (zone %s, stop %+.0f): %.3f mm, %.4f deg %s' % (tag, plan.stop.zone, plan.stop.stop_y, dp, dyaw, out.get('reason', '')))
+y_edge = g.Y_EDGE
+g.Y_EDGE = y_edge + 0.8                         # a plate 0.8 mm longer than the CAD
+try:
+    o108, plan108, T108 = run_new(108, 'new_ends')
+    dp, dyaw, _ = pose_error(o108['result'], T108) if o108['status'] == 'done' else (9, 9, 9)
+    e2g = (o108.get('result') or {}).get('edge_to_groove_measured_mm')
+    check(o108['status'] == 'done' and dp < 0.15 and e2g is not None and abs(e2g - 1290.8) < 0.25,
+          'tag 108 (+1750) measures the groove AND the edge 740 mm away (pass at |x| = 860): %.3f mm, edge-to-groove %s'
+          % (dp, e2g))
+    o109, plan109, T109 = run_new(109, 'new_ends')
+    err_cad = abs(np.array(o109['result']['T_plate_arm'])[1, 3] - T109[1, 3]) if o109['status'] == 'done' else 9
+    d, src = pr.neighbour_edge_distance(os.path.join(TMP, 'new_ends'), plan109, NEW_TAGS)
+    o109b = pr.resolve_tag(os.path.join(TMP, 'new_ends'), plan109, MODEL, edge_to_groove_mm=d)
+    err_meas = abs(np.array(o109b['result']['T_plate_arm'])[1, 3] - T109[1, 3])
+    dp, dyaw, _ = pose_error(o109b['result'], T109)
+    check(o109['status'] == 'done' and src == 108 and err_cad > 0.6 and err_meas < 0.3 and dp < 0.3 and dyaw < 0.02,
+          'tag 109 (+2250, end stop): y error %.2f mm with the CAD distance, %.2f mm with tag 108\'s measured one; '
+          'pose %.3f mm, %.4f deg' % (err_cad, err_meas, dp, dyaw))
+    check(o109b['result']['plane']['n_points'] == 11, 'end stop: 11 surface points')
+finally:
+    g.Y_EDGE = y_edge
+o119, plan119n, T119 = run_new(119, 'new_ends_c')
+dp, dyaw, _ = pose_error(o119['result'], T119) if o119['status'] == 'done' else (9, 9, 9)
+check(o119['status'] == 'done' and dp < 0.25 and dyaw < 0.02, 'tag 119 (zone C, -2250) from the short edge: %.3f mm, %.4f deg' % (dp, dyaw))
+check(pr.neighbour_edge_distance(os.path.join(TMP, 'new_ends_c'), plan119n, NEW_TAGS) == (None, None),
+      'no neighbour measured in the session: none borrowed')
+
 shutil.rmtree(TMP, ignore_errors=True)
 print('\n%d ok, %d failed' % (OK[0], FAILED[0]))
 sys.exit(1 if FAILED[0] else 0)

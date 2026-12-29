@@ -49,6 +49,9 @@ BACKWARD = True                 # False: forward passes only (half the time; bot
 # For tag 105 (stop y = -400):
 #   EXTRA = [('x_ew2', 'ew', -1200, -860), ('x_ns_mid', 'ns', -600, -400), ('x_ns300', 'ns', -300, -400),
 #            ('x_ew_near', 'ew', 0, -750)]
+# (the two examples above are for tags 104 / 105 of the layout laid until 2026-12: stops -800 / -400.
+#  In the new layout the stops are on +-250 ... +-2250; plate_calib.plan.extra_crossing refuses a
+#  crossing that is out of reach, so an example carried over from the old layout cannot run by mistake.)
 EXTRA = None
 
 UNDOCK_IF_CHARGING = True

@@ -651,13 +651,21 @@ def neighbour_edge_distance(session_dir, plan, map_tags):
     y_n = pl.end_stop_neighbour(plan.stop)
     if y_n is None:
         return None, None
+    # any stop of the same lane end that measured both the edge and a
+    # groove will do; the nearest one is taken (which stops exist depends on
+    # the tag layout: +-2000 until 2026-12, +-1750 after)
+    best = None
     for tag in st.list_session_tags(session_dir):
         try:
             other = pl.stop_for_tag(tag, map_tags)
         except (KeyError, ValueError):
             continue
-        if other.zone == plan.stop.zone and abs(other.stop_y - y_n) < 1.0:
-            res = (st.TagStore(session_dir, tag).read() or {}).get('result') or {}
-            if res.get('edge_to_groove_measured_mm') is not None:
-                return float(res['edge_to_groove_measured_mm']), tag
-    return None, None
+        if other.zone != plan.stop.zone or other.stop_y * plan.stop.stop_y <= 0 or other.tag == plan.stop.tag:
+            continue
+        res = (st.TagStore(session_dir, tag).read() or {}).get('result') or {}
+        if res.get('edge_to_groove_measured_mm') is None:
+            continue
+        d = abs(other.stop_y - plan.stop.stop_y)
+        if best is None or d < best[0]:
+            best = (d, float(res['edge_to_groove_measured_mm']), tag)
+    return (best[1], best[2]) if best else (None, None)

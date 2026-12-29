@@ -253,6 +253,50 @@ def main():
         check('5b ... new layout + table: zone B / C / D / E tags and 109 on their design stop poses', mm < 0.3,
               'worst %.2f mm (tag %d)' % (mm, t))
 
+    # ---------------- 6. the tip tour plugin's pairing and stop list ----------------
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            'tip_touch_cross_tags', os.path.join(WS, 'src', 'robot_ui', 'plugins', 'tip_touch_cross_tags.py'))
+        TP = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(TP)
+    except Exception as e:
+        TP = None
+        SKIPPED.append('tip_touch_cross_tags plugin (%s: %s)' % (type(e).__name__, e))
+    if TP is not None:
+        def with_cfg(map_path, robot_yaml, fn):
+            d = tempfile.mkdtemp()
+            rp = os.path.join(d, 'robot.yaml')
+            with open(rp, 'w') as f:
+                yaml.safe_dump(robot_yaml, f)
+            keep = (paths.MAP_PATH, paths.CONFIG_PATH)
+            paths.MAP_PATH, paths.CONFIG_PATH = map_path, rp
+            try:
+                return fn()
+            finally:
+                paths.MAP_PATH, paths.CONFIG_PATH = keep
+        legacy = {t: r for lo, hi, r in TP.LEGACY_PAIRING for t in range(lo, hi + 1)}
+        tags_old = with_cfg(paths.MAP_PATH, ROBOT, TP.stop_tags)
+        pair_old = with_cfg(paths.MAP_PATH, ROBOT, lambda: {t: TP.ref_for(t) for t in legacy})
+        check('6a tip tour plugin, map on the floor: the same 22 stops (101-111, 114-124) and the same pairing as its '
+              'old tables', tags_old == list(range(101, 112)) + list(range(114, 125)) and pair_old == legacy,
+              str(tags_old))
+        want = {}
+        with open(os.path.join(G.DOC, '07_new_layout_tags.csv'), newline='') as f:
+            for r in csv.DictReader(f):
+                if r['zone'] in ('B', 'C') and r['type'] == 'WORK':
+                    want[int(r['id'])] = int(r['cross_tag'])
+        tags_new = with_cfg(NEW_MAP_PATH, newr, TP.stop_tags)
+        pair_new = with_cfg(NEW_MAP_PATH, newr, lambda: {t: TP.ref_for(t) for t in want})
+        check('6b ... new layout: 16 stops, 101-108 and 111-118 (the +-2.25 m end stops 100 / 109 / 110 / 119 left '
+              'out, no zone D tag), pairing = the cross_tag column of the tag table',
+              tags_new == list(range(101, 109)) + list(range(111, 119)) and pair_new == want, str(tags_new))
+        try:
+            with_cfg(NEW_MAP_PATH, newr, lambda: TP.ref_for(122))
+            check('6c ... a plate-2 tag (122 is zone D in the new layout) is refused', False)
+        except ValueError:
+            check('6c ... a plate-2 tag (122 is zone D in the new layout) is refused', True)
+
     for s in SKIPPED:
         print('SKIPPED (cannot import on this machine): ' + s)
     print('\n%d/%d checks passed%s' % (N_OK, N_OK + N_FAIL, ', %d tool(s) skipped' % len(SKIPPED) if SKIPPED else ''))

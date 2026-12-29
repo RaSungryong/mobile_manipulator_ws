@@ -22,9 +22,15 @@ CAMERA_OFFSET_M = 0.55                       # base centre to front_cam lens (ro
 ZONES = {                                    # zone -> (plate, side, arm base |x| from the plate centre)
     'B': (1, -1, 1610.0),
     'C': (1, +1, 1610.0),
-    'D': (2, -1, 1620.0),                    # lane at 3.89 - 1.71, plate centre at 3.90
+    'D': (2, -1, 1620.0),                    # lane at 3.89 - 1.71, plate centre at 3.90 (the layout until 2026-12)
     'E': (2, +1, 1600.0),
 }
+PLATE_CENTRE_X_M = {1: 0.0, 2: 3.90}         # plate centres in the map frame
+ARM_TOWARD_PLATE = 100.0                     # the arm base sits this far from the lane toward the plate (design mount)
+EW_NEAR_MAX = 550.0                          # the E-W groove is crossed at |x| = 450 up to this far along the lane
+EW_FAR_MAX = 800.0                           # ... and at |x| = 860 (nearer the robot) up to this far
+EDGE_FROM = 1700.0                           # stops at |y| >= this also cross the plate's short edge
+LANE_REACH_MAX = 1100.0                      # flange reach limit of a lane-feature crossing's far end
 ARM_Z_ABOVE_PLATE = 572.0                    # nominal: arm base 652 above the floor, plate top 80
 TIP_AHEAD = 252.0                            # tip is this far further into the plate than the flange axis
 REACH_MIN, REACH_MAX = 650.0, 1150.0         # flange horizontal reach used by the plan
@@ -41,10 +47,12 @@ EDGE_BEFORE, EDGE_AFTER = 50.0, 30.0         # short-edge crossing: from 50 mm i
 class Stop(object):
     """A drive tag's stop, nominal."""
 
-    def __init__(self, tag, zone, stop_y):
+    def __init__(self, tag, zone, stop_y, arm_dist=None):
         self.tag = int(tag)
         self.zone = zone
         self.plate, self.side, self.arm_dist = ZONES[zone]
+        if arm_dist is not None:
+            self.arm_dist = float(arm_dist)
         self.stop_y = float(stop_y)
 
     # nominal arm base pose in the plate frame, and the two conversions
@@ -93,7 +101,23 @@ def stop_for_tag(tag, map_tags=None, robot_yaml=None):
     heading = +1.0 if zone in ('B', 'D') else -1.0
     behind_mm = (CAMERA_OFFSET_M + rest_fore_m(robot_yaml, tag)) * 1000.0
     stop_y = float(info['y']) * 1000.0 - heading * behind_mm
-    return Stop(tag, zone, math.floor(stop_y / STOP_GRID_MM + 0.5) * STOP_GRID_MM)
+    return Stop(tag, zone, math.floor(stop_y / STOP_GRID_MM + 0.5) * STOP_GRID_MM, _arm_dist(zone, info))
+
+
+def _arm_dist(zone, info):
+    """Nominal arm base distance from the plate centre. Plate 1 (B / C): the
+    design 1610 whatever the map says (its tags carry CALIBRATED x, up to
+    17 mm off the lane). Plate 2 (D / E): from the lane x in the map, on a
+    10 mm grid within 1600 .. 1620 - the lanes were 2.18 / 5.60 (1620 / 1600)
+    and are 2.19 / 5.61 (1610 / 1610) in the new layout (tag layout D-21)."""
+    plate, _, table = ZONES[zone]
+    if plate != 2:
+        return table
+    try:
+        d = abs(float(info['x']) - PLATE_CENTRE_X_M[plate]) * 1000.0 - ARM_TOWARD_PLATE
+    except (KeyError, TypeError, ValueError):
+        return table
+    return min(1620.0, max(1600.0, math.floor(d / 10.0 + 0.5) * 10.0))
 
 
 class Crossing(object):
@@ -218,12 +242,24 @@ def _lane_features(stop):
     out = []
     yg = min(g.EW_GROOVES, key=lambda v: abs(v - stop.stop_y))
     d = abs(yg - stop.stop_y)
-    if d <= 400.0 + 1e-6:
+    # |x| = 450 was 400 mm at most until 2026-12-29; 550 takes the new
+    # layout's stops 450 / 550 mm from a groove (flange reach 1088 mm at the
+    # far end of the pass; the |x| = 860 pass would be closer to the robot)
+    if d <= EW_NEAR_MAX + 1e-6:
         out.append(('ew', yg, 450.0))
-    elif d <= 800.0 + 1e-6:
+    elif d <= EW_FAR_MAX + 1e-6:
         out.append(('ew', yg, 860.0))
-    if abs(stop.stop_y) >= 2000.0 - 1e-6:
-        out.append(('edge', math.copysign(g.Y_EDGE - g.CHAMFER, stop.stop_y), 450.0))
+    if abs(stop.stop_y) >= EDGE_FROM - 1e-6:
+        # the short edge, at the |x| the far end of the pass is reachable
+        # from: 450 from the last 500 mm of the lane, 860 from further in
+        # (new layout: the +-1750 stops, 740 mm from the edge - they measure
+        # the groove AND the edge, which is what an end stop borrows)
+        ye = g.Y_EDGE - g.CHAMFER
+        far = ye + EDGE_AFTER - abs(stop.stop_y)
+        for xa in (450.0, 860.0):
+            if flange_reach(far, stop.arm_dist - xa) <= LANE_REACH_MAX:
+                out.append(('edge', math.copysign(ye, stop.stop_y), xa))
+                break
     return out
 
 
@@ -247,8 +283,8 @@ def plan_tag(stop):
     return TagPlan(stop, surface, crossings)
 
 
-def plan_for_tag(tag, map_tags=None):
-    return plan_tag(stop_for_tag(tag, map_tags))
+def plan_for_tag(tag, map_tags=None, robot_yaml=None):
+    return plan_tag(stop_for_tag(tag, map_tags, robot_yaml))
 
 
 EXTRA_REACH_MAX = REACH_MAX                  # flange reach limit of an extra crossing's two ends
@@ -303,6 +339,16 @@ def end_stop_neighbour(stop):
     """The stop y of the second-from-end stop whose measured edge-to-groove
     distance an END stop should use (D-20), or None when this stop measures
     a groove itself."""
-    if abs(stop.stop_y) < 2400.0 - 1e-6:
+    kinds = [k for k, _, _ in _lane_features(stop)]
+    if 'ew' in kinds or 'edge' not in kinds:
         return None
-    return math.copysign(2000.0, stop.stop_y)
+    # the first stop inward that measures both; which stops exist depends on
+    # the layout (+-2000 until 2026-12, +-1750 after), so the caller takes
+    # the nearest stop of the same lane end that HAS a measured distance
+    y = abs(stop.stop_y)
+    while y > 0:
+        y -= STOP_GRID_MM
+        k = [x for x, _, _ in _lane_features(Stop(stop.tag, stop.zone, math.copysign(y, stop.stop_y), stop.arm_dist))]
+        if 'ew' in k and 'edge' in k:
+            return math.copysign(y, stop.stop_y)
+    return None

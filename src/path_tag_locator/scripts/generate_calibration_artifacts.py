@@ -5,10 +5,13 @@ Generate every design-value calibration artifact in one pass:
 
   1. config/calibration_plan_plate1.yaml   (zones B+C, 정반 1 cross tags)
   2. config/calibration_plan_plate2.yaml   (zones D+E, 정반 2 cross tags)
-     — each WORK tag paired with a cross tag by the EXPLICIT id ranges in
-       ``REF_RANGES`` (user assignment, 2026-09-08; it replaced the older
-       nearest-by-y rule, which split every column differently: 4/3/6
-       tags per ref instead of 5/3/5), WITH a per-entry
+     — each WORK tag paired with the cross tag of its corridor's column
+       that is NEAREST TO THE ROBOT'S STOP POSE along the lane
+       (``ref_for_stop``, 2026-12-29). On the layout laid until 2026-12
+       this is exactly the user's id-range table of 2026-09-08
+       (``LEGACY_REF_RANGES``, kept for the check); a rule by position
+       instead of by tag number is what lets the same generator serve the
+       new layout, whose numbers name other places. WITH a per-entry
        ``arm_view_tcp_mm_deg`` computed from design values (see below).
   3. <ws>/docs/all_tags_position.csv — all 78 tags with position,
      orientation, and for WORK tags: ref pairing, robot stop pose, the
@@ -32,6 +35,11 @@ cm-level design/tape mismatches are absorbed as before.
 Usage (workspace sourced):
     rosrun path_tag_locator generate_calibration_artifacts.py \
         [--lift-mm 0] [--view-m 0.8]
+
+    # another map / robot.yaml, written somewhere else (e.g. the new tag
+    # layout before it is laid: nothing under config/ or docs/ is touched)
+    ... --map <ws>/src/apriltag_nav/config/map_new_layout.yaml \
+        --robot <robot.yaml with the new stop_offset_by_tag> --out-dir /some/dir
 """
 import argparse
 import csv
@@ -88,9 +96,10 @@ COLUMN_OF_ZONE = {"B": WEST, "C": EAST, "D": WEST, "E": EAST}
 # STOP pose" (tag y − 0.55 m along the heading) for every tag, which is
 # why every re-paired entry got a SHORTER flange reach (0.93 → 0.74 m)
 # than under the old rule. The table stays the source of truth.
-# The generator refuses a ref that is not on the column facing the
-# tag's corridor, so a typo here cannot send the camera across the plate.
-REF_RANGES = (
+# Since 2026-12-29 the pairing is COMPUTED (ref_for_stop: the column's
+# cross tag nearest the stop pose); this table is what it must reproduce
+# on the layout laid until 2026-12 (scripts/check_calibration_pairing.py).
+LEGACY_REF_RANGES = (
     # plate 1 — zone B (west column 0/1/2), zone C (east column 3/4/5)
     (100, 104, 0), (105, 107, 1), (108, 112, 2),
     (113, 117, 3), (118, 120, 4), (121, 125, 5),
@@ -98,18 +107,38 @@ REF_RANGES = (
     (126, 130, 0), (131, 133, 1), (134, 137, 2),
     (138, 142, 3), (143, 145, 4), (146, 150, 5),
 )
-REF_OF_TAG = {}
-_PLATE_TAG_IDS = {}         # plate -> WORK tag ids seen (filled in main)
-for _lo, _hi, _ref in REF_RANGES:
+LEGACY_REF_OF_TAG = {}
+for _lo, _hi, _ref in LEGACY_REF_RANGES:
     for _t in range(_lo, _hi + 1):
-        assert _t not in REF_OF_TAG, "tag %d in two REF_RANGES" % _t
-        REF_OF_TAG[_t] = _ref
+        assert _t not in LEGACY_REF_OF_TAG, "tag %d in two LEGACY_REF_RANGES" % _t
+        LEGACY_REF_OF_TAG[_t] = _ref
+REF_TIE_M = 0.02            # two cross tags this close to equally near = ambiguous
 
 
-def ref_ranges_text(plate):
+def ref_for_stop(zone, stop_y):
+    """Cross tag id for a stop at world y `stop_y` in `zone`: the tag of the
+    column facing that corridor nearest along the lane (shortest reach).
+    Refuses a stop midway between two cross tags."""
+    column = COLUMN_OF_ZONE[zone]
+    order = sorted(column, key=lambda r: abs(column[r] - stop_y))
+    d0, d1 = abs(column[order[0]] - stop_y), abs(column[order[1]] - stop_y)
+    if d1 - d0 < REF_TIE_M:
+        raise SystemExit("stop y %+.3f (zone %s) is midway between cross tags %d and %d — "
+                         "pair it by hand" % (stop_y, zone, order[0], order[1]))
+    return order[0]
+
+
+def ref_ranges_text(views, plate):
     """'100-104→0, 105-107→1, …' for the plan header of one plate."""
-    return ", ".join("%d-%d→%d" % (lo, hi, ref) for lo, hi, ref in REF_RANGES
-                     if lo in _PLATE_TAG_IDS[plate])
+    out, run = [], None
+    for tid in sorted(t for t, v in views.items() if v["plate"] == plate):
+        ref = views[tid]["ref"]
+        if run and run[2] == ref and tid == run[1] + 1:
+            run[1] = tid
+        else:
+            run = [tid, tid, ref]
+            out.append(run)
+    return ", ".join(("%d-%d→%d" % (lo, hi, r)) if hi > lo else ("%d→%d" % (lo, r)) for lo, hi, r in out)
 
 
 def rz(deg):
@@ -118,12 +147,13 @@ def rz(deg):
 
 
 _ROBOT_YAML = None
+_ROBOT_YAML_PATH = None     # --robot
 
 
 def _robot_yaml():
     global _ROBOT_YAML
     if _ROBOT_YAML is None:
-        with open(nav_paths.CONFIG_PATH) as f:
+        with open(_ROBOT_YAML_PATH or nav_paths.CONFIG_PATH) as f:
             _ROBOT_YAML = yaml.safe_load(f) or {}
     return _ROBOT_YAML
 
@@ -280,7 +310,7 @@ def emit_yaw_sweep_plans(args, views, tags, refs, T_ab2mb, T_hc2ee,
             if k == 0:
                 lines.append("    # START HERE — park the base on this tag "
                              "and do not move it\n")
-        out = CFG / ("calibration_plan_plate%d_yawsweep.yaml" % plate)
+        out = getattr(args, "plan_dir", CFG) / ("calibration_plan_plate%d_yawsweep.yaml" % plate)
         out.write_text("".join(lines))
         print("%s: tag %d / ref %d, %d yaws spanning %d° (%d reachable)"
               % (out.name, tid, v["ref"], len(chosen), span, len(feasible)))
@@ -305,7 +335,19 @@ def main():
                          "run RESETS the main plans' per-entry seeds to "
                          "design values, discarding any that "
                          "update_plan_seeds_from_session.py measured")
+    ap.add_argument("--map", default=str(MAP), help="map yaml (default: apriltag_nav/config/map.yaml)")
+    ap.add_argument("--robot", default=None,
+                    help="robot.yaml to read the per-tag stop columns from (default: the stack's)")
+    ap.add_argument("--out-dir", default=None,
+                    help="write the plans and the CSV into this directory instead of "
+                         "path_tag_locator/config and <ws>/docs")
     args = ap.parse_args()
+    global _ROBOT_YAML_PATH
+    _ROBOT_YAML_PATH = args.robot
+    plan_dir = Path(args.out_dir) if args.out_dir else CFG
+    csv_dir = Path(args.out_dir) if args.out_dir else WS / "docs"
+    plan_dir.mkdir(parents=True, exist_ok=True)
+    args.plan_dir = plan_dir
 
     locator = yaml.safe_load(open(CFG / "locator.yaml"))["path_tag_locator"]
     view_m = (args.view_m if args.view_m is not None
@@ -315,7 +357,7 @@ def main():
     T_ab2mb = compensate_T_ab2mb(T_ab2mb, args.lift_mm / 1000.0)
     T_hc2ee = load_T_hc2ee(_tf_npz("T_hc2ee"))
 
-    tags = yaml.safe_load(open(MAP))["tags"]
+    tags = yaml.safe_load(open(args.map))["tags"]
     refs = {1: load_refs(CFG / "reference_tags.yaml"),
             2: load_refs(CFG / "reference_tags_plate2.yaml")}
     ref_yaml_name = {1: "reference_tags.yaml",
@@ -329,17 +371,8 @@ def main():
             continue
         zone = info["zone"]
         plate = PLATE_OF_ZONE[zone]
-        column = COLUMN_OF_ZONE[zone]
-        if tid not in REF_OF_TAG:
-            raise SystemExit("WORK tag %d has no entry in REF_RANGES" % tid)
-        ref_id = REF_OF_TAG[tid]
-        if ref_id not in column:
-            raise SystemExit(
-                "tag %d (zone %s) -> ref %d, which is not on the column "
-                "facing that corridor (%s)" % (tid, zone, ref_id,
-                                               sorted(column)))
-        _PLATE_TAG_IDS.setdefault(plate, set()).add(tid)
         sx, sy, heading = stop_pose(info, tid)
+        ref_id = ref_for_stop(zone, sy)
         # Camera yaw about the tag normal is free: sweep it and keep the
         # pose whose FLANGE sits closest to the arm base.
         best = None
@@ -371,8 +404,8 @@ def main():
             "# scripts/generate_calibration_artifacts.py (lift %.0f mm, "
             "view %.2f m)\n"
             "# — do not hand-edit values; re-run the generator instead.\n"
-            "# Pairing: EXPLICIT id ranges (REF_RANGES in the generator, "
-            "user assignment 2026-09-08):\n"
+            "# Pairing: the cross tag of the facing column nearest each stop "
+            "pose (ref_for_stop in the generator):\n"
             "#   %s\n"
             "# Run with ref_tags_path = config/%s (SWAP TOGETHER with the "
             "plan).\n"
@@ -386,7 +419,7 @@ def main():
             "\ndefaults:\n  retry_count: 1\n  align_required: true\n"
             "\nplan:\n"
             % (plate, "+".join(zones), args.lift_mm, view_m,
-               ref_ranges_text(plate), ref_yaml_name[plate])]
+               ref_ranges_text(views, plate), ref_yaml_name[plate])]
         first = True
         for tid in sorted(views):
             v = views[tid]
@@ -410,7 +443,7 @@ def main():
                 lines.append("    # START HERE — park the base on this tag before "
                              "calling run_calibration\n")
                 first = False
-        out = CFG / ("calibration_plan_plate%d.yaml" % plate)
+        out = plan_dir / ("calibration_plan_plate%d.yaml" % plate)
         out.write_text("".join(lines))
         n = sum(1 for v in views.values() if v["plate"] == plate)
         print("%s: %d entries" % (out.name, n))
@@ -459,7 +492,7 @@ def main():
                     heading] + v["tcp"] + [v["reach_tcp"], v["reach"]]
         rows.append(row)
 
-    out_csv = WS / "docs" / "all_tags_position.csv"
+    out_csv = csv_dir / "all_tags_position.csv"
     with open(out_csv, "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(header)

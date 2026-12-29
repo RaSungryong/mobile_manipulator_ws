@@ -2400,6 +2400,35 @@ Record the *reasoning* and what was *verified*, not a file diff — the diff is 
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
 
+### 2026-12-29 — Tag layout plan A2 + A3: plate measurement plan and tag-map calibration plan work on the new layout (offline only)
+
+User: "A2 A3 작업도 진행해줘". Both are neutral on the map on the floor and produce the new layout's plans when given
+`config/map_new_layout.yaml` + the re-lay-day robot.yaml. Record: `tag_layout_revision/17_driving_code_kr.md` (last section).
+
+- **A2, `plate_calib/plan.py`:** the E-W groove is crossed at |x| = 450 up to 550 mm along the lane (`EW_NEAR_MAX`, was 400 — new
+  stops are 450 / 550 mm from a groove; far end of the pass at 1088 mm of flange reach); the short edge is crossed from
+  |stop y| >= 1700 (`EDGE_FROM`, was 2000) at whichever of |x| = 450 / 860 the far end is reachable from (the +-1750 stops:
+  860, so they measure groove AND edge); `end_stop_neighbour` = "this stop measures only the edge", and
+  `procedure.neighbour_edge_distance` takes the NEAREST tag of the same lane end that has a measured edge-to-groove distance
+  (was: the tag whose stop y is exactly +-2000); plate 2's arm base distance comes from the map's lane x (1620 / 1600 on the old
+  lanes, 1610 / 1610 on the new, D-21). New layout: 250 / 750 / 1250 -> groove, 16 points; 1750 -> groove + edge, 16; 2250 ->
+  edge only, 11; every crossing end at 724-1102 mm of reach.
+- **A3, `generate_calibration_artifacts.py`:** the cross-tag pairing is COMPUTED — the facing column's cross tag nearest the
+  stop pose (`ref_for_stop`; `LEGACY_REF_RANGES` kept for the check) — and `--map` / `--robot` / `--out-dir` let a plan for
+  another map be written elsewhere. New layout: 20 + 19 entries, flange reach 0.527-0.931 m (end stops 0.92-0.93), 0 over the
+  limit. `tip_touch_cross_tags.py` derives its pairing and stop list from the map (22 stops today, 16 on the new layout; with
+  the old literal list the new layout's 120-124 are zone D tags).
+
+Verified offline: `check_plate_calib.py` 158 -> **173** (old-layout plan table unchanged; new section 16: all 39 plans, simulated
+runs at 103 / 106 / 114 / 125 / 133 0.03-0.06 mm, 108 groove + edge, end stop 109 with the CAD distance 0.83 mm vs 0.04 mm with
+108's measured one on a plate 0.8 mm long), new `path_tag_locator/scripts/check_calibration_pairing.py` **10** (today's map =
+the 2026-09-08 table for 51 tags; new layout = the tag table's `cross_tag` for 39; generator run into a temp dir, reach, nothing
+under config/ written), `check_stop_pose_tools.py` 16 -> **19**; the generator's output on today's map is identical to the previous
+version's except one header comment line. Not run here (no rospy): `check_tip_tour.py` (one line changed: `PLUGIN.stop_tags()`),
+`check_plate_calib_rig.py`. **Never done on the robot (V-06): a short-edge crossing, a pass at |x| = 860, a groove pass 550 mm
+along the lane.** On the re-lay day run the generator once WITHOUT options after map.yaml / robot.yaml are switched — not before
+(it rewrites config/'s plans from the map it is given and resets session-measured seeds).
+
 ### 2026-12-29 — The five tools that compute a stop pose without driving follow the per-tag stop columns (tag layout O-32)
 
 User: "고쳐줘". `stop_columns.rest_fore_m(robot_yaml, tag)` = metres the tag rests ahead of the lens at its at-rest stop pose

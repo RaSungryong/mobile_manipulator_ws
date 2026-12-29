@@ -143,7 +143,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix='tip_tour_')
     TC.RECORD_ROOT = os.path.join(tmp, 'log')
     TC.IMAGE_ROOT = os.path.join(tmp, 'img')
-    PLUGIN_ALL = PLUGIN.STOP_TAGS
+    PLUGIN_ALL = PLUGIN.stop_tags()    # derived from map.yaml since 2026-12-29
 
     print('== Settings')
     s = TC.Settings(name='x', target_world_m=(1.0, 2.0, 0.0), targets={5: (3, 4, 0.1)},
