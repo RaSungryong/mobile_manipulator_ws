@@ -38,7 +38,25 @@ PKG = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(PKG, 'src'))
 from apriltag_nav.task_manager import TaskManager  # noqa: E402
 
-REAL_TASK_DIR = os.path.join(PKG, 'task', 'csv')
+LIVE_TASK_DIR = os.path.join(PKG, 'task', 'csv')
+
+
+def _path_files(d):
+    return [f for f in os.listdir(d) if f.endswith('.csv')
+            and (f.startswith('pose_') or f.startswith('joint_'))] if os.path.isdir(d) else []
+
+
+# The loader is checked against REAL path files. Since 2026-12-29 (new tag
+# layout applied) task/csv is EMPTY on purpose — the old files' group ids name
+# other places now — until the planner delivers paths for the new stop poses;
+# then the newest backup set stands in as the data, and the live directory is
+# checked separately for registering nothing but go_home.
+REAL_TASK_DIR = LIVE_TASK_DIR
+if not _path_files(LIVE_TASK_DIR):
+    _bk = os.path.join(LIVE_TASK_DIR, 'task_csv_backup')
+    _sets = sorted((d for d in os.listdir(_bk) if _path_files(os.path.join(_bk, d))
+                    and any(f.startswith('pose_') for f in _path_files(os.path.join(_bk, d)))), reverse=True)
+    REAL_TASK_DIR = os.path.join(_bk, _sets[0])
 
 N_OK = 0
 N_FAIL = 0
@@ -58,6 +76,14 @@ def fresh_log():
     for k in LOG:
         LOG[k].clear()
 
+
+# ================================================================ live dir
+if REAL_TASK_DIR != LIVE_TASK_DIR:
+    print('== live task dir (no path files):', LIVE_TASK_DIR)
+    fresh_log()
+    tm_live = TaskManager(LIVE_TASK_DIR)
+    check(tm_live.get_all_task_names() == ['go_home'] and not LOG['err'],
+          f'live task/csv registers only go_home ({tm_live.get_all_task_names()})')
 
 # ================================================================ real dir
 print('== real task dir:', REAL_TASK_DIR)

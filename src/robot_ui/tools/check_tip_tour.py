@@ -143,7 +143,24 @@ def main():
     tmp = tempfile.mkdtemp(prefix='tip_tour_')
     TC.RECORD_ROOT = os.path.join(tmp, 'log')
     TC.IMAGE_ROOT = os.path.join(tmp, 'img')
-    PLUGIN_ALL = PLUGIN.stop_tags()    # derived from map.yaml since 2026-12-29
+    # The tour below is checked on the layout it was written and run on: the
+    # OLD tag layout (map kept as map_layout_before_20261229.yaml, robot.yaml
+    # without per-tag stop columns). The layout in use since 2026-12-29 is
+    # checked at the end (which stops the plugin derives from it).
+    live_paths = (TC.paths.MAP_PATH, TC.paths.CONFIG_PATH)
+    with open(TC.paths.CONFIG_PATH) as f:
+        old_robot = yaml.safe_load(f)
+    old_robot['robot']['stop_offset_by_tag'] = {}
+    old_cfg = os.path.join(tmp, 'robot_old_layout.yaml')
+    with open(old_cfg, 'w') as f:
+        yaml.safe_dump(old_robot, f)
+    live_stops = PLUGIN.stop_tags()
+    TC.paths.MAP_PATH = os.path.join(os.path.dirname(live_paths[0]), 'map_layout_before_20261229.yaml')
+    TC.paths.CONFIG_PATH = old_cfg
+    PLUGIN_ALL = PLUGIN.stop_tags()    # derived from the map since 2026-12-29
+    print('== layout in use (map.yaml)')
+    check(live_stops == list(range(101, 109)) + list(range(111, 119)),
+          f'new layout: the plugin tours 16 stops, 101-108 and 111-118 ({live_stops})')
 
     print('== Settings')
     s = TC.Settings(name='x', target_world_m=(1.0, 2.0, 0.0), targets={5: (3, 4, 0.1)},

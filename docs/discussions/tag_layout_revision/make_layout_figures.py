@@ -20,7 +20,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WS = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
-MAP = os.path.join(WS, 'src', 'apriltag_nav', 'config', 'map.yaml')
+# the OLD layout ("current" in the figures): map.yaml itself is the new layout since 2026-12-29
+MAP = os.path.join(WS, 'src', 'apriltag_nav', 'config', 'map_layout_before_20261229.yaml')
 
 # ---- floor (drawing sheet 001; y seams measured in front_cam photos, x seams PREDICTED) ----
 MODULE_L = 1.4875
@@ -31,8 +32,12 @@ TOP_STRIP_Y = (SEAM_TOP, SEAM_TOP + 1.250)
 # side strips, x extent. User, 2026-12-24: the west and east strips touch their plate; the middle strip stands off
 # 30 mm in all (plate centres 3.900 m apart), split 15 + 15 until measured (O-27).  The drawing had 10 mm everywhere.
 STRIPS = {'B': (-2.500, -1.250), 'M': (1.265, 2.635), 'E': (5.150, 6.400)}
-TOP_X = (-2.680, 6.430)           # D-22: the top strip (plates and frame) is moved 30 mm east of the drawing's -2.71 ... 6.40
-SEAMS_X_TOP = [TOP_X[0] + 1.610 + 1.500 * k for k in range(5)]   # -1.07, 0.43, 1.93, 3.43, 4.93
+# MEASURED by the user 2026-12-29 (D-29): the west edge of the top strip's first plate is 195 mm west of the B strip's
+# west edge, and that plate's east edge about 165 mm east of the B strip's east edge (195 + 1250 + 165 = 1610, the
+# drawing's plate length). So the strip lies 15 mm east of the drawing's -2.71 ... 6.40, not the 30 mm of D-22.
+# The first seam (-1.085) is measured; the other four are that plus the drawing's 1500 mm pitch.
+TOP_X = (-2.695, 6.415)
+SEAMS_X_TOP = [TOP_X[0] + 1.610 + 1.500 * k for k in range(5)]   # -1.085, 0.415, 1.915, 3.415, 4.915
 # which y seams were SEEN in a photo, per strip (05): the rest are the drawing's pitch
 SEEN = {'B': (True, True, True, False), 'M': (False, True, False, True), 'E': (False, False, False, False)}
 CLEAR = 0.150
@@ -58,16 +63,24 @@ FIRST = {'B': 100, 'C': 110, 'D': 120, 'E': 129}                                
 # stop pose stays where it was.  'fore' = extra distance (m) = the per-tag stop column.
 NORTH_END_B_FORE = 0.100          # B north end tag: under the body at the zone B pivot
 PIVOT_FORE = 0.030                # entry tags and the B / D exit tags: 30 mm further from their pivot centre
-DOCK_POSE = (-1.912, 3.02)        # reached by reversing 0.202 m from tag 500's entry stop pose
+DOCK_POSE = (-1.9137, 3.02)        # reached by reversing 0.202 m from tag 500's entry stop pose
 # D-20: tag 500 is BOTH the zone B entry tag and the dock tag, so it must be whole in front_cam's view at the dock
 # (lens at x -1.362; a 90 mm tag is whole up to about 214 mm ahead).  5 mm instead of 30: 207 mm ahead at the dock.
-TAG500_FORE = 0.005
+TAG500_FORE = PIVOT_FORE             # 2026-12-29 (D-30, user): tag 500 stops and pivots on the same +30 mm line as the
+#                                      other entry tags (0.005 by D-20, 0.010 by D-28 / D-29).  Its plate lies with its
+#                                      east edge ON the measured seam (x -1.085), i.e. the tag at -1.165; the charger is
+#                                      where the tag reads 198.7 mm.
 CROSS = {'B': (0, 1, 2), 'D': (0, 1, 2), 'C': (5, 4, 3), 'E': (5, 4, 3)}      # cross tag at y -1.2 / 0 / +1.2
 EXIT = {'B': 504, 'C': 505, 'D': 506, 'E': 507}
 OLD_ID = {500: 501, 501: 502, 502: 503, 503: 504, 504: 505, 505: 506, 506: 507, 507: 508}   # new -> id before D-19
-ENTRY = {500: -1.71, 501: 1.71, 502: 2.22, 503: 5.61}           # entry tag -> its stop x (pivot position)
+# entry tag -> its stop x (pivot position). 500: -1.745 since 2026-12-29 (D-30) = tag -1.165 - 0.55 - 30 mm: the
+# zone B pivot is 35 mm WEST of the lane line (-1.71).  The seam stops tag 500's plate going further east, a caster
+# runs over the plate when the pivot is on the lane line (12.7 mm from its centre line), and the user chose to move
+# the pivot - so the B exit tag 504 sits on the pivot's x too (EXIT_X), 35 mm west of the lane tags.
+ENTRY = {500: -1.745, 501: 1.71, 502: 2.22, 503: 5.61}
+EXIT_X = {504: ENTRY[500]}                                       # exit tags that are NOT on their lane's x
 EXIT_STOP_Y = {504: 3.03, 506: 3.04}                             # B / D exit tags: stop y as in map.yaml today
-PENDING = {500: 'V-01'}                                          # its plate is on a PREDICTED top-strip seam (O-16)
+PENDING = {500: 'V-01'}                                          # status 'pending' kept for the table; its seam is MEASURED now (D-29)
 # zone A corridor (D-12, 'W3'): three tags per span, numbered from 400.  PROVISIONAL x: the top-strip
 # seams are predicted, the final x is fixed after they are measured (V-01).
 CORRIDOR = {400: -0.22, 401: 0.67, 402: 1.59, 403: 3.67, 404: 4.59, 405: 5.50}   # D-18: 402 / 405 under the body at a pivot
@@ -137,7 +150,8 @@ def new_layout(cur):
             if i == 500:
                 n['role'] = 'dock'
         elif i in EXIT_STOP_Y:                           # B / D exit: 30 mm further north, stop pose kept
-            n.update(x=LANE[t['zone']], y=round(EXIT_STOP_Y[i] + CAM + PIVOT_FORE, 4), fore=PIVOT_FORE, role='exitN')
+            n.update(x=EXIT_X.get(i, LANE[t['zone']]), y=round(EXIT_STOP_Y[i] + CAM + PIVOT_FORE, 4), fore=PIVOT_FORE,
+                     role='exitN')
         else:                                            # C / E exit (D-11): +400 px column both ways
             n.update(x=LANE[t['zone']], y=round(LANE_A_Y - CAM - REV_COLUMN_M, 4), fore=REV_COLUMN_M, role='exitS')
         if i in PENDING:
@@ -171,8 +185,9 @@ def write_csv(tags):
     cols = ['id', 'zone', 'type', 'status', 'tag_x_m', 'tag_y_m', 'stop_x_m', 'stop_y_m', 'heading_deg',
             'arm_base_x_m', 'arm_base_y_m', 'stop_offset_px', 'seam_clear_mm', 'seam_predicted', 'cross_tag', 'old_id', 'note']
     note = {'new': 'new position (design value; x / y / yaw to be measured after laying)',
-            'pending': 'D-20: entry tag of zone B AND dock tag: 5 mm east of the old 501; at the dock pose (-1.912, 3.02) '
-                       'it is 207 mm ahead of the lens (+511 px); plate edge 5 mm from a PREDICTED seam (V-01, O-16)'}
+            'pending': 'D-20 / D-29 / D-30: entry tag of zone B AND dock tag; plate east edge ON the measured seam x -1.085; '
+                       'entry column 30 mm like the other entry tags (stop and pivot 35 mm west of the lane line); at the '
+                       'dock pose (-1.914, 3.02) it is 198.7 mm ahead of the lens (measured)'}
     def why(t):
         if t['type'] == 'MOVE':
             return 'D-12 / D-18: PROVISIONAL x (top-strip seams are predicted; final x after V-01)'
@@ -202,7 +217,8 @@ def write_map_draft(tags, edges):
          '# - stop_fore_m: the tag rests this far AHEAD of the 0.55 m lens position at its stop pose - it needs the',
          '#   per-tag stop column in mobile_controller before this map can be driven (07_apply_plan_kr.md step 2).',
          '# - tag 500 is the zone B entry tag AND the dock tag (D-20): the dock pose is (%.3f, %.2f), where the tag' % DOCK_POSE,
-         '#   rests 207 mm ahead of the lens (+511 px). One tag, two stop poses: code needed.',
+         '#   rests 198.7 mm ahead of the lens (497 px, measured). One tag, two stop poses (node 590).',
+         '# - the zone B pivot (tags 500 / 504) is 35 mm WEST of the lane line (D-30): tag 504 x %.3f, lane tags -1.710.' % ENTRY[500],
          '# - corridor tags 400-405 and tag 500: PROVISIONAL x until the top-strip seams are measured (V-01).',
          '# Frame: origin = centre of plate 1, +x east, +y north, metres. Tag positions, not stop poses.',
          'tags:']

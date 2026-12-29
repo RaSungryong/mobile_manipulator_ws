@@ -3,7 +3,7 @@
 # NOTHING READS THIS FILE. On the day the tags are re-laid (07_apply_plan_kr.md step C):
 #   1. cp config/map.yaml config/map_layout_before_<date>.yaml ; cp config/map_new_layout.yaml config/map.yaml
 #   2. robot.yaml  robot.stop_offset_by_tag:
-#        {109: 250, 500: 13, 501: 75, 502: 75, 503: 75, 504: 75, 505: 405, 506: 75, 507: 405, 590: 518}
+#        {109: 250, 500: 75, 501: 75, 502: 75, 503: 75, 504: 75, 505: 405, 506: 75, 507: 405, 590: 497}
 #   3. robot.yaml  navifra.charging.dock_tag: 590   and   task_flow.home_tag: 590
 #   4. robot.yaml  robot.tag_thickness: 0.003   and   robot_camera.ground_plane.front_cam.height_m: 0.300
 #      (the new plates are 3 mm thick; lens 0.303 m above the floor, unchanged, so T_mb2fc does not move:
@@ -13,7 +13,7 @@
 # Positions are TAG positions (design values, not calibrated; no yaw yet), not stop poses: a tag listed in
 # stop_offset_by_tag rests that many px ahead of the lens at its stop pose.
 # Node 590 is the DOCK: not a printed tag but a second stop pose on tag 500 (view_tag) — the tag rests
-# 207 mm ahead of the lens (+518 px) with the base at x -1.912, 202 mm behind the zone B entry pose.
+# 199 mm ahead of the lens (+497 px) with the base at x -1.914, 169 mm behind the zone B entry pose.
 # Corridor tags 400-405 and tag 500: PROVISIONAL x until the top-strip seams are measured (V-01).
 tags:
   100:
@@ -242,7 +242,7 @@ tags:
     type: MOVE
     zone: A
   500:
-    x: -1.155
+    x: -1.165
     y: 3.02
     type: PIVOT
     zone: A
@@ -262,7 +262,7 @@ tags:
     type: PIVOT
     zone: A
   504:
-    x: -1.71
+    x: -1.745
     y: 3.61
     type: PIVOT
     zone: B
@@ -282,7 +282,7 @@ tags:
     type: PIVOT
     zone: E
   590:
-    x: -1.155
+    x: -1.165
     y: 3.02
     type: DOCK
     zone: A

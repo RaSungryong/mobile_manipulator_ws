@@ -12,6 +12,7 @@ design stop pose of docs/discussions/tag_layout_revision/07_new_layout_tags
 the lens there. Exit status 1 on failure.
 """
 import copy
+import re
 import csv
 import math
 import os
@@ -41,6 +42,13 @@ HDG = {'A': 0.0, 'DOCK': 0.0, 'B': math.pi / 2, 'D': math.pi / 2, 'C': -math.pi 
 
 _tags, _edges, BY_TAG, _dock_fore = G.build()
 DOCK, DOCK_POSE = G.DOCK_NODE, (G.DOCK_POSE_X, 3.02, 0.0)
+# Where tag 500 rests ahead of the lens at the dock and at the zone B entry
+# pose, and the hop between the two — from the generator's inputs (207 / 5 /
+# 202 mm by design; 198.7 / 9.5 / 189 mm since the plate and the charger were
+# moved on 2026-12-29).
+DOCK_FORE = G.build()[3]
+ENTRY_FORE = G.build()[2][500] / G.PX_PER_M
+DOCK_HOP = DOCK_FORE - ENTRY_FORE
 with open(TABLE_CSV, newline='') as f:
     STOP = {int(r['id']): (float(r['stop_x_m']), float(r['stop_y_m']), float(r['heading_deg']))
             for r in csv.DictReader(f)}
@@ -165,8 +173,23 @@ def main():
                                        else (0.0 if d == 'forward' else 400.0))
                for t in list(range(90, 160)) + list(range(395, 420)) + list(range(495, 605)) + [None, 'x']
                for d in ('forward', 'backward'))
-    check('1a robot.yaml as shipped: the table is EMPTY and every tag gets the old rule '
-          '(500-series 0, forward 0, reverse +400)', not old.by_tag and same, str(old.by_tag))
+    check('1a with an EMPTY table every tag gets the old rule (500-series 0, forward 0, reverse +400)',
+          not old.by_tag and same, str(old.by_tag))
+    # Since 2026-12-29 the files the robot runs ARE the new layout.
+    import yaml as _yaml
+    ship = _yaml.safe_load(open(os.path.join(WS, 'config', 'robot.yaml')))
+    ship_map = _yaml.safe_load(open(os.path.join(WS, 'config', 'map.yaml')))
+    gen_map = _yaml.safe_load(open(NEW_MAP))
+    check('1a2 robot.yaml as shipped: the table is the new layout\'s, dock_tag = home_tag = the dock node, '
+          '3 mm plates (tag_thickness 0.003, height_m 0.300)',
+          {int(k): float(v) for k, v in ship['robot']['stop_offset_by_tag'].items()}
+          == {int(k): float(v) for k, v in BY_TAG.items()}
+          and int(ship['navifra']['charging']['dock_tag']) == DOCK and int(ship['task_flow']['home_tag']) == DOCK
+          and abs(float(ship['robot']['tag_thickness']) - 0.003) < 1e-9
+          and abs(float(ship['robot_camera']['ground_plane']['front_cam']['height_m']) - 0.300) < 1e-9,
+          str(ship['robot']['stop_offset_by_tag']))
+    check('1a3 map.yaml as shipped = the generated new-layout map (tags and edges)',
+          ship_map['tags'] == gen_map['tags'] and ship_map['edges'] == gen_map['edges'])
     new = StopColumns(cfg_new()['robot'])
     check('1b with the table: a listed tag gets its own column in both directions, ahead of the 500-series rule',
           new.offset_px('forward', 109) == new.offset_px('backward', 109) == BY_TAG[109]
@@ -239,7 +262,7 @@ def main():
     c, p = make(DOCK_POSE, margin=DOCK_MARGIN)
     settle(5)
     check('3a at the dock pose tag 500 rests on the dock column and the base "stands on" node 590',
-          c.get_current_tag_id() == DOCK and abs(fore_of(c, 500) - 0.207) < 0.001 and DOCK in c.detected_tags,
+          c.get_current_tag_id() == DOCK and abs(fore_of(c, 500) - DOCK_FORE) < 0.001 and DOCK in c.detected_tags,
           f'current {c.get_current_tag_id()} fore {fore_of(c, 500):.4f}')
     calls = []; spy(c, p, calls)
     ok = c.move_to_tag(DOCK)
@@ -251,30 +274,32 @@ def main():
           f'world ({-my:.4f}, {-mx:.4f}) theta {th:+.2f}')
     ok = c.move_to_tag(500)
     settle()
-    check('3d dock -> zone B entry pose (GOTO 500): align(590) -> pp(500 forward 0.202) -> align(500), no re-seat',
+    check('3d dock -> zone B entry pose (GOTO 500): align(590) -> pp(500 forward, the dock hop) -> align(500), no re-seat',
           ok and seq(calls) == [('align', DOCK), ('pp', 500, 'forward'), ('align', 500)]
-          and abs(calls[1][3] - 0.202) < 0.004, str(calls))
+          and abs(calls[1][3] - DOCK_HOP) < 0.004, str(calls))
     check('3e ... base on the entry stop pose, tag 500 on its own column, now "standing on" 500',
-          at(p, 500) and abs(fore_of(c, 500) - 0.005) < 0.004 and c.get_current_tag_id() == 500,
+          at(p, 500) and abs(fore_of(c, 500) - ENTRY_FORE) < 0.004 and c.get_current_tag_id() == 500,
           f'{where(p, 500)}; fore {fore_of(c, 500) * 1000:+.1f} mm')
     calls.clear()
     ok = c.move_to_tag(DOCK)
     settle()
-    check('3f entry pose -> dock (GOTO 590): align(500) -> pp(590 backward 0.202) -> align(590)',
+    check('3f entry pose -> dock (GOTO 590): align(500) -> pp(590 backward, the dock hop) -> align(590)',
           ok and seq(calls) == [('align', 500), ('pp', DOCK, 'backward'), ('align', DOCK)]
-          and abs(calls[1][3] - 0.202) < 0.004, str(calls))
-    check('3g ... base on the dock pose within 5 mm / 0.25 deg, tag 207 mm ahead of the lens',
-          at(p, DOCK) and abs(fore_of(c, 500) - 0.207) < 0.004 and c.get_current_tag_id() == DOCK,
+          and abs(calls[1][3] - DOCK_HOP) < 0.004, str(calls))
+    check('3g ... base on the dock pose within 5 mm / 0.25 deg, tag on the dock column',
+          at(p, DOCK) and abs(fore_of(c, 500) - DOCK_FORE) < 0.004 and c.get_current_tag_id() == DOCK,
           f'{where(p, DOCK)}; fore {fore_of(c, 500) * 1000:+.1f} mm')
     # the tag leaves the view before the dock column (a detector that needs
     # more border than the frame leaves there): the reverse must not run on
-    c, p = make(STOP[500], margin=30.0)
+    # (margin = 20 px more than the frame leaves beyond the tag at the dock column,
+    # whatever that column is: 11 px at the designed 207 mm, 32 px at 198.7 mm)
+    c, p = make(STOP[500], margin=1280.0 - (N.CX + BY_TAG[DOCK] + 0.045 * PXM) + 20.0)
     settle(5)
     ok = c.move_to_tag(DOCK)
     settle()
     back = STOP[500][0] - p.x
     check('3h tag lost before the dock column: the reverse stops within the overrun limit and the command FAILS',
-          (not ok) and 0.15 < back < 0.202 + c.view_node_overrun_m + 0.012
+          (not ok) and 0.15 < back < DOCK_HOP + c.view_node_overrun_m + 0.012
           and any('not in view' in l and 'overrun limit' in l for l in LOG), f'reversed {back * 1000:.0f} mm')
     # How much frame the dock leaves: at the dock column the tag's black border
     # ends 11 px (4.5 mm) inside the right edge of the 1280 px frame with the
@@ -316,12 +341,20 @@ def main():
     check('4d /robot_pose at 109 = its design stop pose (3 mm)',
           c.poses[-1][0] == 109 and math.hypot(-my - STOP[109][0], -mx - STOP[109][1]) < 0.003 and abs(th - 90) < 0.25,
           f'world ({-my:.4f}, {-mx:.4f}) theta {th:+.2f}')
+    la = [l for l in LOG if l.startswith('[LaunchAim]')]
+    m_la = re.search(r'aim ([+-][0-9.]+) deg', la[0]) if la else None
+    check('4d2 LAUNCH AIM (D-30: the zone B pivot and tag 504 are 35 mm west of the lane line): ONE launch aim on '
+          '504 -> 109, +2..+3 deg (nose west, the base backs south-east onto the lane line), none on the dock hop',
+          len(la) == 1 and '504 -> 109' in la[0] and m_la is not None and 2.0 < float(m_la.group(1)) < 3.0
+          and 'map step +35.0 mm' in la[0], str(la))
     calls.clear(); LOG.clear()
     ok = c.move_to_tag(107)
     settle()
     check('4e GOTO 107 (two reverse hops over ordinary tags): REV column + the command-end re-seat as before',
           ok and seq(calls)[-2:] == [('pp', 107, 'forward'), ('align', 107)] and at(p, 107)
           and abs(fore_of(c, 107)) < 0.004, f'{seq(calls)}; {where(p, 107)}')
+    check('4e2 ... and no launch aim between tags on one line (109 -> 108 -> 107)',
+          not any(l.startswith('[LaunchAim]') for l in LOG), str([l for l in LOG if l.startswith('[LaunchAim]')]))
     calls.clear(); LOG.clear()
     ok = c.move_to_tag(DOCK)
     settle()
@@ -336,6 +369,25 @@ def main():
     check('4h ... and the base is docked: on the dock pose within 8 mm / 0.25 deg (the pivot before it leaves '
           'the base on the zone B exit pose, 10 mm north of the corridor line — the map\'s own 3.03 vs 3.02)',
           at(p, DOCK, mm_tol=8.0) and c.get_current_tag_id() == DOCK, where(p, DOCK))
+
+    la = [l for l in LOG if l.startswith('[LaunchAim]')]
+    check('4h2 ... with ONE launch aim, on 109 -> 504 (the base goes 35 mm west on the way north)',
+          len(la) == 1 and '109 -> 504' in la[0] and 'map step -35.0 mm' in la[0], str(la))
+    # 109 as a VIA tag: the dock -> 107 in one command passes 504 -> 109 with the launch aim and goes on
+    c, p = make(DOCK_POSE, margin=DOCK_MARGIN)
+    settle(5)
+    ok = c.move_to_tag(107)
+    settle()
+    check('4i GOTO 107 from the dock in one command (109 is a via tag after the launch aim): base on the stop pose '
+          'of 107', ok and at(p, 107) and sum(l.startswith('[LaunchAim]') for l in LOG) == 1, where(p, 107))
+    # control: without the launch aim the 35 mm step is beyond the arrival aim (0.12 m of view in reverse)
+    cfg = cfg_new(); cfg['robot']['launch_aim'] = {'enabled': False}
+    c, p = make(STOP[504], cfg=cfg)
+    settle(5)
+    ok = c.move_to_tag(109)
+    settle()
+    check('4j control: launch_aim off -> 504 -> 109 does NOT arrive (the capped arrival aim loses the tag)',
+          (not ok) and not at(p, 109, mm_tol=20.0) and not any(l.startswith('[LaunchAim]') for l in LOG), where(p, 109))
 
     # ================= 5. zone C: the REV-distance exit tag (D-11) =================
     c, p = make(STOP[501])
@@ -392,7 +444,7 @@ def main():
     ok = c.move_to_tag(500)
     settle()
     check('6b GOTO 500 back in reverse: base on the zone B entry pose, tag 500 on its own column',
-          ok and at(p, 500) and abs(fore_of(c, 500) - 0.005) < 0.004 and c.get_current_tag_id() == 500,
+          ok and at(p, 500) and abs(fore_of(c, 500) - ENTRY_FORE) < 0.004 and c.get_current_tag_id() == 500,
           f'{where(p, 500)}; fore {fore_of(c, 500) * 1000:+.1f} mm')
     c, p = make(STOP[502])
     settle(5)

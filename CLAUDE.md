@@ -41,8 +41,12 @@ old-number data that must be moved out the day the map changes; figures
 plates is open, nothing decided — `14_wheel_clearance_kr.md` (corridor tags 400–405 x, tag 109 +80 mm,
 no wheel on any plate, 129 dropped, charger fixed in x (D-18); dock = reverse on tag 501 proposed, O-23; open items O-20 … O-25). Tag plate = 160 x 160 mm, two 6.6 mm through holes NW + SE (D-16, same day): pivot tags 501–505 / 507 +30 mm proposed; holes 6.6 mm / tap M6 / centres ±67.5 mm (D-17), tap-hole files 10 / 12 / 13 regenerated on the decided 55-tag layout.**
 **2026-12-24: the driving code for the new layout is IN, switched off** (per-tag stop columns, dock = node 590 on tag 500,
-per-tag lines on the front_cam overlay) — `tag_layout_revision/17_driving_code_kr.md`; map.yaml and the tags on the floor are
-still the old layout.
+per-tag lines on the front_cam overlay) — `tag_layout_revision/17_driving_code_kr.md`.
+**2026-12-29: the new layout is APPLIED in the config (apply plan step C, D-27) — the user had removed every old tag:** `map.yaml` =
+the new layout (53 tags + dock node 590; old map `config/map_layout_before_20261229.yaml`), `stop_offset_by_tag` filled, dock / home
+= 590, 3 mm plates (`tag_thickness` 0.003, `height_m` 0.300), old path files and map_world files moved out (task/csv registers only
+go_home until the planner delivers new paths), front_cam overlay shows one always-visible dashed guide per stop column. New tags are
+being laid; **nothing has been driven on the new layout yet**, tag positions are design values (no calibration, no yaw).
 **KTL certification test (user, 2026-12-10):** the mobile platform must show
 position repeatability ≤ 10 mm, localization error ≤ 10 mm and a top speed
 of 1 m/s on a KTL test report. Plan, evaluation method, readiness and open
@@ -866,8 +870,10 @@ are unchanged; `via_tag.enabled: false` restores the 2026-09-04 rule,
 `approach_speed: 0` + `pass_without_stop: false` the stops-only step.
 `tools/check_via_tags.py` (38); Work Log 2026-11-11 (two entries).
 
-⚠️ **PER-TAG stop columns and the DOCK stop-pose node since 2026-12-24 (`robot.yaml robot.stop_offset_by_tag`,
-EMPTY as shipped = today's behaviour; NOT YET DRIVEN).** A tag listed there stops on its OWN column (px from cx) in
+⚠️ **PER-TAG stop columns and the DOCK stop-pose node since 2026-12-24 (`robot.yaml robot.stop_offset_by_tag`;
+FILLED since 2026-12-29 together with the new map — `{}` = the old layout's behaviour; NOT YET DRIVEN).** Since 2026-12-29 the
+overlay also draws one thin dashed full-height GUIDE per distinct column of the table, always, labelled at the top
+(`robot_camera.overlay_stop_guides`). A tag listed there stops on its OWN column (px from cx) in
 BOTH directions, ahead of the 500-series rule and the FWD / REV columns; re-seat (launch, command end, pre-pivot),
 the aim, the hop odom distance and the blind recovery all measure against that column. The rule object is
 `apriltag_nav/stop_columns.py`, shared with `robot_camera_node`, whose overlay draws a short solid line per listed
@@ -880,6 +886,14 @@ is `config/map_new_layout.yaml` (generated, read by nothing); the table, `navifr
 `task_flow.home_tag` (go_home's target, default 500) are set on the day the tags are re-laid —
 `docs/discussions/tag_layout_revision/17_driving_code_kr.md`. `tools/check_stop_columns.py` (41),
 `tools/check_stop_column_overlay.py` (10); Work Log 2026-12-24.
+
+⚠️ **LAUNCH AIM since 2026-12-29 (`robot.yaml robot.launch_aim`):** before a straight hop whose target tag's
+line is beside the start tag's by `min_offset_mm` (15) or more — map step plus the base's own offset seen on the start tag — the
+base pivots at the launch so its travel points at the target's stop pose (max 5 deg, plate-wall cap) and holds that heading
+through the hop; the arrival aim and align finish as usual. Needed because the arrival aim only acts over the last 0.12-0.2 m.
+Today's map: 504 <-> 109 (the zone B pivot and tag 504 are 35 mm WEST of the lane line, D-30) and a base left beside an exit
+tag's line after a pivot. `enabled: false` = the old behaviour; `tools/check_stop_columns.py` 4d2-4j. Driven 2026-12-29 evening: eight launch aims on
+504 <-> 109, arrivals within 2.4 mm of the stop line and 2.0 mm lateral.
 
 ⚠️ **FINAL-TAG align band since 2026-12-16 (`robot.yaml final_align`, NOT YET DRIVEN):** the align that leaves
 the base at a command's LAST tag (work tags 100-199) uses 0.1 deg and up to 5 passes; every other align keeps
@@ -2399,6 +2413,162 @@ Newest first. **Append an entry for every session that changes this workspace.**
 Record the *reasoning* and what was *verified*, not a file diff — the diff is in
 git, the reasoning is not. Keep entries short; promote anything that becomes a
 standing rule up into the sections above instead of leaving it buried here.
+
+### 2026-12-29 — New tag layout APPLIED in the config (apply plan step C); always-visible stop-column guides on the front_cam overlay
+
+User, right after the entry below: the per-tag stop lines asked for on 12-24 ("guide lines like the REV line") are not in the UI —
+why? — and why are map and config still the old layout, when every old tag has been removed? Two causes for the missing lines: the
+table was empty (kept off until the re-lay day), and the 12-24 line is a SHORT one drawn only next to a tag that is DETECTED — a tag
+being laid, or cut off at the frame edge, has none. Both fixed (tag layout D-27; record `tag_layout_revision/17_driving_code_kr.md`,
+last section):
+
+- **Guides:** `stop_columns.guide_lines(columns, node_to_tag)` -> one entry per distinct column (tags sharing a column share it:
+  `501-504, 506`; the dock node its own); `draw_overlay(tag_guides=)` draws each as a thin dashed full-height line with a boxed label
+  at the top, orange-red for tags, white for the dock node, lines first and labels after. `robot_camera.overlay_stop_guides` (true).
+  The short solid line on a tag in view is unchanged.
+- **Step C:** `map.yaml` <- `map_new_layout.yaml` (own header; old map kept as `config/map_layout_before_20261229.yaml`);
+  robot.yaml `stop_offset_by_tag` `{109: 250, 500: 13, 501-504: 75, 505: 405, 506: 75, 507: 405, 590: 518}`, `dock_tag` /
+  `home_tag` 590, `tag_thickness` 0.003, `ground_plane.front_cam.height_m` 0.300 (`tf_chain_tool.py check` 0 failed). Old-number
+  data moved, not deleted: the 11 path files -> `task/csv/task_csv_backup/20261229_layout_before/` (README + SHA256SUMS), 33
+  `map_world_*.yaml` -> `log/path_tag_locator/layout_before/`, `map_world_plate1_20260928.yaml` / `map_idle.yaml` / the four stop-pose
+  and tag tables under `docs/` renamed `*_layout_before*`. Regenerated: `docs/robot_base_stop_poses.csv` (39 work tags), the four
+  tag-map calibration plans + `docs/all_tags_position.csv` (20 + 19 entries, flange reach 0.527-0.931 m). `map_idle.yaml` was NOT
+  re-made (the new map IS the design), so `retarget_joint_paths.py`'s default inputs no longer exist — deliberate.
+- **Checks whose premise was "the shipped config is the old layout" (11):** the old-layout parts now name the old map file and an
+  empty table explicitly, and the shipped files are asserted to BE the new layout (`check_stop_columns` 1a2 / 1a3,
+  `check_stop_pose_tools` 0a2). `check_nav_sequencing`'s plant uses the old numbering, so its CFG0 empties the table (the checks
+  importing it follow); `check_charging_manager` reads the dock tag from the config; `check_plate_calib` sections 1-15 and
+  `check_calibrated_tag_z_yaw` read the old map; `check_task_discovery` takes the newest backup set as its data and asserts the
+  live task/csv registers only go_home; `check_tip_tour`, `check_plate_calib_rig` and `check_calibration_pairing` (A) run on the
+  old map + an empty table, the tip tour also asserting the 16 stops the plugin derives from the new map.
+
+Verified offline: stop_columns 43, stop_column_overlay 16 (6 new), stop_pose_tools 20, nav_sequencing 20, via_tags 38, final_align
+20, blind_recovery 20, front_cam_guard 31, robot_pose_heading 20, robot_pose_live 30, calibrated_tag_z_yaw 43, charging_manager 42,
+robot_camera_latency 13, ground_plane 15, scan_resume 149, plate_calib 173, retarget_joint_paths 18; pyflakes clean on the touched
+files; the node's own `draw_overlay` rendered on a live frame (`tag_layout_revision/18_overlay_guides_preview_20261229.png`).
+tip_tour 21, plate_calib_rig 105, calibration_pairing 10, web_ui 186. `check_task_discovery` passes the new live-dir check and then stops where it stopped before on the old data set (6 pose / 5 joint
+files, unpaired — pre-existing). **Not live until `sudo systemctl restart mobile-manipulator`** (sudo is the user's; the charge
+relay drops). **Nothing driven on the new layout.** Open: 590's column is the design 518 px — to be the px read at the dock once
+tag 500 is laid (the charger stays where it is); until tag 500 is detected at the dock, CHARGE / go_home fail for want of a start
+tag (safe); the KTL plugins' default tags are old-layout stops. Not committed.
+**14:38 the user restarted the stack and laid tag 500 at the dock; read live at 14:41 (listen only):** detected in 91 of 91
+frames, offset (+207.07, +0.13) mm (sd 0.01), degree -0.10, +517.9 px from cx — so 590's 518 px stands, nothing changed. The
+guides and the short `500` / `590 (on 500)` lines show in the UI (`tag_layout_revision/18_dock_tag500_laid_20261229.png`);
+`/mobile/state visible_tags` [500, 590]. Image margin beyond the tag 5.6-8.6 px = 2.2-3.4 mm (right corner col 1267.4, image ends
+1273-1276): detection at the frame edge holds AT REST; after a reverse docking arrival (stop scatter) it is still untested (V-11).
+Detected side 221.8 px = 88.7 mm at 0.300 m (1.5 % under 90: white saturation or print size, not checked). Charging was off after
+the restart (-4.2 A, 73 %).
+**First drive on the new layout (user, `GOTO 505` at 14:52 and 14:55; read from the logs afterwards):** dock node 590 -> 500
+(203 mm, 500 on its +5 mm column within 1.6 mm), 400 / 401 / 402 passed WITHOUT stopping (0.94 / 0.89 / 0.92 m in 18-19 s each,
+lateral 4.8-7.1 mm), 501 on its +30 mm column within 2.2 mm, pivot cw. Two failures, both a plate with the OLD number at a pivot
+position (the new numbers are one lower, D-19): run 1 found **502 where 501 belongs** (target never seen, crept 12 cm past at
+0.02 m/s, user STOP — the missing-tag behaviour); the user fixed that; run 2 found **506 where 505 belongs** after the pivot
+(odom-only turn 3.7 deg short, `align_to_tag(505)` timed out after 20 s). 402 reads ~-1.1 deg on arrival from 401 in both runs
+(plate probably rotated ~1 deg). Record: `tag_layout_revision/17_driving_code_kr.md`, last section. Nothing changed in code or config.
+**Tag 500 to the seam, charger east (D-28, ~16:00):** the caster just touches tag 500's plate at the 500 -> 504 pivot (computed
+clearance was 23 mm from the caster centre line), so the user slid the plate east until its edge sits on the top-strip seam and
+re-placed the charger with the robot reversed until the tag was near the frame edge. The UI value alone could not give the plate's
+shift (a `GOTO 500` had re-seated the robot on the moved plate), so it was measured by registering the FLOOR TEXTURE of the
+rectified frames against the 14:00 / 14:41 frames (masked correlation + ECC; 0.0 mm on a same-pose pair): **plate 4.5 mm east
+(4.4 / 4.6), dock pose 13 mm east (12.7 / 13.0)**; at the new dock tag 500 reads (+198.71, -10.52) mm, -0.62 deg, 15.9 A charging,
+10-11 mm of image beyond the tag. Applied: tag 500 / node 590 x -1.155 -> -1.1505, `stop_offset_by_tag` 500: 13 -> 24 (entry stop
+pose unchanged), 590: 518 -> 497, generator constants (`TAG500_FORE` 0.0095, `DOCK_POSE` / `DOCK_POSE_X` -1.8992), draft + table
+row, `map_new_layout.yaml`, `map.yaml`. Checks with literal 207 / 202 mm now derive them from the generator (stop_columns 43,
+stop_pose_tools 20). **The caster gains only 4.5 mm — whether that clears is for the pivot test; the seam stops the plate going
+further.** Figures 08 / 11 / 14 / 15 and the tap drawing 12 NOT regenerated. Restart needed.
+**Then the user measured the top strip (D-29): its first plate's west edge is 195 mm west of the B strip's west edge and its east
+edge ~165 mm east of the B strip's east edge** (195 + 1250 + 165 = 1610, the drawing's plate). So the strip lies 15 mm east of the
+drawing (not the 30 mm of D-22): x -2.695 ... 6.415, first seam **-1.085** (measured), the other four that + 1500k (not measured).
+Consequences, all in `17_driving_code_kr.md` (last section): (1) **tag 500, east edge on the seam, is at x -1.165 — 10 mm WEST of the
+design, so the -1.1505 entered an hour earlier was wrong** (it assumed the first placement was on the design x; it was ~15 mm west,
+because the old dock was). Two drive records agree (504 seen 20.5 mm aside after the 15:24 pivot; ~13 mm at 505). Applied: tag 500 /
+590 x -1.165, column 500: 25 px (10 mm; pivot at base x -1.725, 15 mm west of the lane line, where it has in fact been turning),
+590: 497 unchanged, dock base x -1.9137. (2) **The caster is NOT solved by the seam move:** centre line to plate edge is 27.7 mm for
+500 -> 504 (set by the column) but **12.7 mm for 504 -> 500, which turns about the 504 stop pose on the lane line whatever the
+column** — it touched at ~21 mm. Proposed (O-34, the user's call): trim 22 mm off the plate's west side (58 mm half width, the
+print's white border ends at 56) -> 34.7 mm both ways. (3) 400-402 and 501 were laid by tape from tag 500 and are probably ~15 mm
+west of design (O-35). (4) Tap holes: 402 SW, 404 SW and 506 SE move onto a frame pipe (blind taps 16 -> 19); `10_*` regenerated,
+**`12_tap_hole_layout.*` is STALE — no matplotlib on the robot PC (O-36)**; 14 / 15 / 11 not regenerated either. Regenerated here:
+07 table / draft, 08 figures (`make_layout_figures.py` now reads the old map file as "current"), 16. stop_columns 43,
+stop_pose_tools 20, overlay 16, plate_calib 173.
+**Then decided (D-30, user, after the options were talked through — a narrower plate, the plate across the seam (refused: it
+must not cross), tag 504 off the lane): tag 504 goes WEST and tag 500 stops and pivots on the same +30 mm line as the other
+entry tags.** Tag 500 x -1.165 unchanged, column 75 px -> pivot at base x -1.745, 35 mm west of the lane line; tag 504 x -1.745
+(660 mm west of the seam, 495 mm from plate 1's west face); caster centre line to tag 500's plate 47.7 mm both ways; chassis
+corner to the charger 48.6 mm (computed); 590 unchanged; the overlay shows one `500-504, 506 stop` guide. **That alone does not
+drive: in the plant 504 -> 109 (reverse) lost the tag** — the arrival aim only acts once the target is in view, 0.12 m before the
+stop there (the bumper hides the left third of the image), 32 mm asks for 15.6 deg, the pivot capped at 9 deg swings the lens
+86 mm and the already off-centre tag leaves the frame; the base then creeps on to the 94 s watchdog. (I had told the user the
+step was "within what the code handles" and that 109 is in view for 310 mm — both wrong.) The blind predictive steering assumes
+the body starts parallel to the segment and cannot take out a step between two tags' lines. **Added, on the user's word that the
+504 <-> 109 moves need an aim correction: the LAUNCH AIM** (`MobileController._launch_aim`, `robot.yaml robot.launch_aim`
+{enabled, min_offset_mm 15, max_deg 5}): before a straight hop, (map step between the two tags' lines) + (the base's own offset
+seen on the start tag) >= 15 mm -> measure the start tag at rest, pivot so the travel points at the target's stop pose, hold that
+edge angle through the hop (start tag -> odom -> target tag), and let the arrival aim + align finish. Under the threshold nothing
+is measured or changed. `check_stop_columns` 43 -> 48 (dock -> 109 within 2.0 mm with one +2.39 deg launch aim; none on
+109 -> 108 -> 107; 109 -> 504 +2.56 deg and the dock within 6.3 mm; dock -> 107 in one command with 109 as a via tag; control
+with it off: 504 -> 109 does not arrive); overlay 16, stop_pose_tools 20, nav_sequencing 20, via_tags 38, final_align 20,
+blind_recovery 20, front_cam_guard 31, robot_pose_heading 20, robot_pose_live 30, charging_manager 42, calibrated_tag_z_yaw 43.
+**Not driven (V-13); restart needed.** Regenerated: 07, 08, 10, 16, `map_new_layout.yaml`, `map.yaml`. Still stale: 11, 12, 14, 15.
+**Driven by the user 18:22-18:35 after an 18:14 restart (read from the logs): dock <-> 109 four round trips, no failure.**
+Launch aim 504 -> 109 four times (+2.47 ... +2.90 deg): 109 first seen with the base 6.6-8.6 mm from its line (what the
+remaining 0.12 m at that heading still covers), arrival aim 0.8-1.9 deg, at rest 109 at +101.6 ... +102.4 mm (line +100),
+lateral 0.8-2.0 mm. 109 -> 504 four times (+2.49 ... +2.56 deg): 504 at +27.9 ... +29.2 mm, lateral <= 1.5 mm. Pivot 500 -> 504:
+504 at +31 mm, lateral +-2.8 mm (504's x is right); pivot 504 -> 500: 500 at +24 mm (6 mm short of its line: the two pivot
+directions end 6 mm apart), lateral ~1 mm after the user re-seated tag 500 6 mm in y (their e-stop at 18:28:47). Dock: four
+reverse arrivals with tag 500 in view at +199.3 ... +199.7 mm (V-11 answered), CHARGE confirmed by the BMS twice. **User, same evening: the caster passes tag 500's plate
+without touching — narrowly ("아슬아슬하게, 그래도 괜찮아").** So the real gap is far smaller than the computed 47.7 mm: the
+caster's contact reaches further from its drawn centre line than assumed (never measured).
+
+### 2026-12-29 — Where tag 500 goes in front_cam's view at the dock: measured on the live frame (docs only)
+
+User, charging on the dock: the charge position is fixed where the robot stands now — where in the UI's front_cam view does
+tag 500 go? One rectified overlay frame read (listen only; `tag_layout_revision/18_dock_front_cam_20261229.png`, V-11 note in
+that folder's 04). Found: the robot stands on the OLD dock pose (the old tag 500's footprint is centred +0.7 / +2 mm from the
+crosshair); a new 160 mm plate already lies at the right edge, tag centre ~227 mm ahead of the lens, cut off and undetected
+(lateral +3 mm, ~+0.5 deg); **the rectified image ends at column 1273-1276 at the tag's rows, not 1280, so the design 207 mm
+leaves 2-3 mm of image beyond the tag, not the 4.5 mm of the 12-28 entry.** Answer given: design = centre 207 mm right of the
+crosshair on the centre line (UI reads +208 with `height_m` still 0.302); my recommendation 204 mm (UI +205; caster clearance
+23 -> ~20 mm) — the user's call, nothing decided. On the re-lay day node 590's column is to be the px actually read at the dock.
+⚠️ Said to the user: with today's config (old map, empty table) tag 500 is still "dock = on the crosshair", so once the new tag
+is in view no command may END on 500 from elsewhere (it would reverse ~205 mm further into the charger) until map + table are
+switched. No code or config changed. (Switched the same afternoon — entry above; the warning holds only until the restart.)
+
+### 2026-12-29 — task_executor died on a STOP during the pre-task arm home (`len(None)`); guarded
+
+Found when the user asked for a stack restart + CHARGE after the pull below: `/task_state` had no publisher. Journal:
+13:25:51 `CHARGE` → `battery_return` activated → arm home (via pose first, MoveJ stalled 2.1 s on the arm link) →
+13:25:54 the operator's `STOP` → the STOP branch of `_command_cb` (callback thread) set `_current_task = None` while
+the main thread was still inside `arm.move_to_home()` → `_run_task(task_name, None)` → `len(task_items)` TypeError →
+the `mobile_manipulator_system` process exited. From then until the restart there was NO orchestrator: no
+`/task_state`, no STATUS lamp, no e-stop abort bookkeeping, no charging manager (so no 85 % relay-off — the charge the
+user started at ~13:30 was a raw `/crevis/charging true`, which I had first described as stopping by itself at 85 %;
+corrected to the user). `_abort_for_estop` clears `_current_task` the same way, so an e-stop in that window would have
+killed it too. The window is the arm home move at the start of EVERY task (longer since the 12-14 via-pose rule).
+Fix in `_tick`: the items are taken once after the home move, and a task whose `_stop_requested` is set or whose
+items are gone is logged `stopped before it started … not run` and cleaned up like a finished one; an e-stop's ERROR
+state is kept (the release clears it). `check_charging_manager.py` 37 → **42** (STOP inside `move_to_home`: survives,
+nothing driven, IDLE, phase `stopped`, a later CHARGE runs; e-stop there: survives, ERROR kept) — the five new checks
+FAIL 4 of 5 against the HEAD executor with the journal's TypeError; `check_scan_resume` 149; pyflakes clean. Not run on
+the robot. Also seen, not changed: the task still starts when `move_to_home` reports the home pose NOT reached (only
+logged). sudo needs a password here, so the restart itself is the user's.
+
+### 2026-12-29 — `origin/real` pulled onto the robot PC (lab-PC commits 5c07591 … a98de71); offline checks re-run here
+
+User: "깃허브 리얼브랜치에 있는거 pull 해줘". Fast-forward `aaa517e` → `a98de71` (five lab-PC commits: tap-hole
+drawing, final 53-tag layout, the driving code for the new layout, the stop-pose tools, plan A2 + A3 — the entries
+below). No local commits, the three dirty KTL plugin files are not touched by them. What it changes on the robot:
+`mobile_controller.py`, `robot_camera_node.py`, `task_manager.py`, `stop_columns.py` (new) — with
+`robot.stop_offset_by_tag: {}` and `home_tag: null` as pulled, i.e. the new-layout behaviour switched OFF; `map.yaml`
+unchanged (`map_new_layout.yaml` is read by nothing yet). Re-run on the robot PC's Python 3.8 (the lab PC is 3.12):
+`check_stop_columns` 41, `check_stop_column_overlay` 10, `check_stop_pose_tools` 19, `check_final_align` 20,
+`check_nav_sequencing` 20, `check_via_tags` 38, `check_blind_recovery` 20, `check_front_cam_guard` 31,
+`check_robot_pose_heading` 20, `check_robot_pose_live` 30, `check_robot_camera_latency` 13, `check_plate_calib` 173
+(5 min 19 s here), `check_calibration_pairing` 10, `check_tip_tour` 20 — all pass. **Not driven. The stack was
+started 11:42 today, before the pull: it runs the 12-21 merge (so `final_align` is live since that start) but NOT
+this code; `sudo systemctl restart mobile-manipulator` loads it** (no msg / srv change, no `catkin_make`). Same
+session: charging confirmed (battery had been at 9 %, −4.5 A; after the user's raw relay command +16 A — with front_cam
+seeing NO tag, i.e. the base on the charger contacts but not on tag 500's stop pose, and the executor dead: entry above).
 
 ### 2026-12-29 — Tag layout plan A2 + A3: plate measurement plan and tag-map calibration plan work on the new layout (offline only)
 

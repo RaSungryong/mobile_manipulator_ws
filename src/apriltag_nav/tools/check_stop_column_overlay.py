@@ -36,7 +36,7 @@ for name, attrs in (('sensor_msgs.msg', ('Image', 'CameraInfo')), ('std_srvs.srv
 import cv2                                   # noqa: E402
 import yaml                                  # noqa: E402
 import robot_camera_node as R                # noqa: E402
-from apriltag_nav.stop_columns import StopColumns, load_view_nodes, overlay_lines  # noqa: E402
+from apriltag_nav.stop_columns import StopColumns, load_view_nodes, overlay_lines, guide_lines  # noqa: E402
 import make_new_layout_map as G              # noqa: E402
 
 CFG = yaml.safe_load(open(os.path.join(_TOOLS, '..', 'config', 'robot.yaml')))['robot']
@@ -44,7 +44,7 @@ _t, _e, BY_TAG, _f = G.build()
 FX, CX, CY, H = G.FRONT_CAM_FX, 638.2, 353.0, G.LENS_HEIGHT_M
 PARAMS = (FX, FX, CX, CY)
 NEW_MAP = os.path.join(_TOOLS, '..', 'config', 'map_new_layout.yaml')
-OLD_MAP = os.path.join(_TOOLS, '..', 'config', 'map.yaml')
+OLD_MAP = os.path.join(_TOOLS, '..', 'config', 'map_layout_before_20261229.yaml')
 
 checks = []
 
@@ -80,20 +80,20 @@ def main():
     new = StopColumns(cfg)
     _n2t, t2n, prob = load_view_nodes(NEW_MAP)
     lines_new = lambda tid: overlay_lines(new, t2n, tid)             # noqa: E731
-    shipped = StopColumns(CFG)
+    shipped = StopColumns(dict(CFG, stop_offset_by_tag={}))      # the table off (the old layout's config)
     _o, t2n_old, _p = load_view_nodes(OLD_MAP)
     lines_shipped = lambda tid: overlay_lines(shipped, t2n_old, tid)  # noqa: E731
 
     check('a new map: the dock node 590 is read as a stop-pose node on tag 500, no problems',
           t2n == {500: [590]} and not prob, f'{t2n} {prob}')
-    check('b as shipped (empty table, today\'s map): no tag has a line of its own',
+    check('b empty table, the old map: no tag has a line of its own',
           all(lines_shipped(t) == [] for t in (100, 109, 400, 500, 501, 505, 508)) and t2n_old == {})
 
     # as shipped the picture is the one from before, pixel for pixel
     d = [det(109, 0.10), det(505, 0.162, 0.05)]
     a = R.draw_overlay(frame, d, 'front_cam', PARAMS, cols, ground_height=H)
     b = R.draw_overlay(frame, d, 'front_cam', PARAMS, cols, ground_height=H, tag_lines=lines_shipped)
-    check('c as shipped the overlay is unchanged, pixel for pixel', np.array_equal(a, b)
+    check('c with the table empty the overlay is the one from before, pixel for pixel', np.array_equal(a, b)
           and has_colour(a, R._STOP_TAG) == 0 and has_colour(a, R._STOP_NODE) == 0)
 
     # tag 109 a little short of its column: a short orange-red line at the tag's row
@@ -129,11 +129,41 @@ def main():
     check('j tag 505 resting on its column: the line passes through the tag centre column',
           abs((CX + BY_TAG[505]) - d[0].center_x) < 0.5 and count(img, R._STOP_TAG, d[0].center_x, d[0].center_y - 60) >= 20)
 
+    # ---- standing guides (2026-12-29): one dashed full-height line per distinct column, tag in view or not
+    guides = guide_lines(new, _n2t)
+    # 2026-12-29 (D-30): tag 500 shares the +30 mm line of the other entry tags
+    want = [('500-504, 506', float(BY_TAG[501]), 'tag'),
+            ('109', float(BY_TAG[109]), 'tag'), ('505, 507', float(BY_TAG[505]), 'tag'),
+            ('590 dock (on 500)', float(BY_TAG[590]), 'node')]
+    assert BY_TAG[500] == BY_TAG[501], BY_TAG
+    check('k guide_lines: one guide per distinct column, tags sharing a column share it, the dock node its own',
+          guides == want, str(guides))
+    check('l empty table: no guides', guide_lines(shipped, {}) == [])
+    img = R.draw_overlay(frame, [], 'front_cam', PARAMS, cols, ground_height=H, tag_lines=lines_new, tag_guides=guides)
+    full = all(count(img, (R._STOP_NODE if kind == 'node' else R._STOP_TAG), CX + px, row, half_w=1, half_h=40) >= 20
+               for _lab, px, kind in guides for row in (60, 360, 660))
+    check('m NO tag in view: every guide is drawn top to bottom on its column in its colour (dock = second colour)',
+          full and has_colour(img, R._STOP_NODE) > 200)
+    plain = R.draw_overlay(frame, [], 'front_cam', PARAMS, cols, ground_height=H)
+    check('n ... and without guides (overlay_stop_guides false / empty table) the empty-view picture is the old one',
+          np.array_equal(plain, R.draw_overlay(frame, [], 'front_cam', PARAMS, cols, ground_height=H,
+                                               tag_lines=lines_new, tag_guides=[]))
+          and has_colour(plain, R._STOP_TAG) == 0)
+    d = [det(109, 0.13, -0.02)]
+    img = R.draw_overlay(frame, d, 'front_cam', PARAMS, cols, ground_height=H, tag_lines=lines_new, tag_guides=guides)
+    col = CX + BY_TAG[109]
+    at_tag = count(img, R._STOP_TAG, col, d[0].center_y, half_w=2, half_h=20)
+    away = count(img, R._STOP_TAG, col, d[0].center_y + 250, half_w=2, half_h=20)
+    check('o tag in view + guides: the short SOLID line still stands out on the thin dashed guide',
+          at_tag >= 100 and 0 < away < at_tag / 2, f'{at_tag} px at the tag row, {away} px 250 px below')
+    check('p the FWD / REV columns are still drawn with the guides', has_colour(img, R._STOP_FWD) > 100
+          and has_colour(img, R._STOP_REV) > 100)
+
     if len(sys.argv) > 1:
         d = [det(500, 0.10, 0.03), det(109, 0.13, -0.12)]
         d[1].center_y -= 0  # same frame, two tags for the picture only
         cv2.imwrite(sys.argv[1], R.draw_overlay(frame, d, 'front_cam', PARAMS, cols, ground_height=H,
-                                                tag_lines=lines_new))
+                                                tag_lines=lines_new, tag_guides=guides))
         print('saved', sys.argv[1])
 
     n = sum(1 for x in checks if not x)

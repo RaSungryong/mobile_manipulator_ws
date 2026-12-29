@@ -191,3 +191,35 @@ def overlay_lines(columns, tag_to_nodes, tag_id):
         if columns.has_own(node):
             out.append(('%d (on %s)' % (node, tag_id), columns.offset_px('forward', node), 'node'))
     return out
+
+
+def _id_ranges(ids):
+    """[501, 502, 503, 504, 506] -> '501-504, 506'."""
+    ids = sorted(set(int(i) for i in ids))
+    out, i = [], 0
+    while i < len(ids):
+        j = i
+        while j + 1 < len(ids) and ids[j + 1] == ids[j] + 1:
+            j += 1
+        out.append(str(ids[i]) if j == i else
+                   ('%d, %d' % (ids[i], ids[j]) if j == i + 1 else '%d-%d' % (ids[i], ids[j])))
+        i = j + 1
+    return ', '.join(out)
+
+
+def guide_lines(columns, node_to_tag=None):
+    """The ALWAYS-VISIBLE guides of the overlay (2026-12-29, user: guide
+    lines like the REV line, to lay a tag against): one entry per distinct
+    column of `stop_offset_by_tag`, [(label, px, kind)] sorted by px, kind
+    'tag' or 'node'. Tags sharing a column share a guide ('501-504, 506');
+    a stop-pose node gets its own ('590 dock (on 500)'). Empty for an empty
+    table."""
+    node_to_tag = node_to_tag or {}
+    tags, nodes = {}, {}
+    for tid, px in columns.by_tag.items():
+        (nodes if tid in node_to_tag else tags).setdefault(round(float(px), 1), []).append(tid)
+    out = [(_id_ranges(ids), px, 'tag') for px, ids in tags.items()]
+    for px, ids in nodes.items():
+        for nid in sorted(ids):
+            out.append(('%d dock (on %d)' % (nid, node_to_tag[nid]), px, 'node'))
+    return sorted(out, key=lambda e: (e[1], e[2]))

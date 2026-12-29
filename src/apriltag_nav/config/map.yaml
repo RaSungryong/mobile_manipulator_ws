@@ -1,1050 +1,400 @@
-# AprilTag Navigation Map Configuration
-# All map topology, tag coordinates, and task definitions
-#
-# Frame: origin = centre of 정반 1, +x = east, +y = north, unit = metre.
-# Tag positions are the FLOOR TAG, not the robot stop pose: the front camera
-# sits 0.55 m ahead of robot centre and looks straight down, so the robot
-# centre stops 0.55 m behind the tag along its heading.
-# zone selects the tag->pose transform in mobile_controller: A/DOCK = heading 0
-# (east), B/D = +90 (north), C/E = -90 (south).
-#
-# 2026-09-04 — five pivot tags were physically re-laid (503, 505, 506,
-# 507, 508) and tape-measured against their neighbouring WORK tag, which
-# stayed put; only the measured axis of the moved tag changed, every
-# other tag keeps its design value:
-#     111 ↔ 505 = 1.03 m → 505 y 3.58      113 ↔ 506 = 0.64 m → 506 y 2.49
-#     137 ↔ 507 = 1.04 m → 507 y 3.59      138 ↔ 508 = 0.62 m → 508 y 2.47 (= design)
-#     502 ↔ 503 = 0.50 m → 503 x 2.76
-#   Consequences: 503's stop pose is now x 2.21, 3 cm east of the zone D
-#   lane (2.18) where 507 still sits — the 503→507 pivot lands the front
-#   camera ~3 cm beside 507 and align/Pure Pursuit take it from there. The
-#   exit tags are no longer exactly 0.55 from the y 3.02 lane (505/507
-#   0.56/0.57 north, 506 0.53 south); that only changes those hops' odom
-#   distances. The plate-to-plate distance was measured at 3.90 m the same
-#   day (design 3.89) — applied to reference_tags_plate2.yaml (the cross
-#   tags ON 정반 2), NOT to the D/E floor lanes, which stay at 2.18 / 5.6.
-#
-# 2026-09-22 — zone B + C WORK tags (100-125) carry the CALIBRATED position
-# from the map calibration of that day (two complete plate-1 sessions on
-# the 2026-09-22 tf chain, per-tag mean; session-to-session xy 0.3/0.4 mm
-# sd, max 0.9 mm): log/path_tag_locator/map_world_20260922_plate1_final.yaml
-# (copy: config/map_world_plate1_20260922.yaml). The design value stays in
-# the trailing comment. Net: zone B within +-3 mm of design, zone C lane
-# x -16.7 +- 6.3 mm (all 13 tags, both sessions), y within 3 mm. Every
-# other tag (dock, pivots, zone A, plates D/E) is still the design value.
-#   Same day, later (user: use every calibrated value): those 26 tags also
-#   carry `yaw` (world heading of the
-#   tag's x axis, CCW +; /robot_pose adds its deviation from the lane axis
-#   to theta, robot.yaml robot.robot_pose_use_tag_yaw); navigation itself
-#   does not read it. The calibrated z (tag top, -57 +- 10 mm vs the design
-#   -79) and roll / pitch are in the map_world file only: the user decided
-#   NOT to use z (arm_calibration.use_tag_z false, lines removed), and a
-#   floor tag's tilt is the chain's measurement of the chassis attitude,
-#   not map data.
-#
-# 2026-09-28 — tags 100-125 (all 26) UPDATED from the plate-1 session of
-# 16:14 (log/path_tag_locator/map_world_20260928_161429.yaml, 26/26 ok,
-# copy: config/map_world_plate1_20260928.yaml), on the T_ab2mb shifted by
-# (-1, +7) mm that morning (CLAUDE.md Work Log 2026-09-28 evening). It
-# replaces the 14:04 session of the same day (map_world_20260928_140412,
-# 23 tags — 118-120 failed there, cross tag 4 not detected from the seed):
-# 14:04 -> 16:14 xy differs by <= 4 mm (B +-2 mm, C 121-125 -2..-4 mm
-# both axes), yaw <= 0.2 deg. 118-120 are now measured, (-3, +0.5) mm from
-# their 09-22 values — the same zone C move the shift gave every other tag.
-# Against the 09-22 values the net move is B (+3.6, +1.5) / C (-3.2, -1.2)
-# mm. The trailing comment carries the design value and the value it
-# replaced (14:04, or 09-22 for 118-120).
-#
-# Tag Database
+# map.yaml — the NEW tag layout (docs/discussions/tag_layout_revision, D-10 ... D-26), APPLIED 2026-12-29.
+# The user removed every tag of the old layout; the old map is config/map_layout_before_20261229.yaml (and git).
+# Body = config/map_new_layout.yaml, which tools/make_new_layout_map.py generates from the layout folder's draft
+# and tag table. To change the layout: change the generator's inputs, regenerate, copy here — or edit a tag's
+# x / y here after it has been calibrated (tag map calibration, hand_cam), as on the old map.
+# 53 printed tags + 1 stop-pose node, 106 edges. Frame: origin = centre of plate 1, +x east, +y north, m.
+# Positions are TAG positions — DESIGN values, not calibrated, no `yaw` yet (so /robot_pose theta = zone axis
+# + align residual). They are not stop poses: a tag listed in robot.yaml robot.stop_offset_by_tag rests that
+# many px ahead of the lens at its stop pose.
+# Node 590 is the DOCK: not a printed tag but a second stop pose on tag 500 (view_tag). 2026-12-29 (D-28 / D-29):
+# tag 500's plate lies with its east edge on the top-strip seam, MEASURED at x -1.085 (strip edges vs the B strip),
+# so the tag is at x -1.165; entry column 10 mm = 25 px, i.e. the zone B pivot is made at base x -1.725, 15 mm
+# west of the lane line (keeps the caster off the plate; the lane tags' aim takes it out). At the dock (charger
+# re-placed the same day) the tag rests 198.7 mm ahead of the lens (497 px, READ there), base x -1.914.
+# 2026-12-29 (D-30, user): tag 500 stops and pivots on the +30 mm line like 501-503 (75 px), so the zone B pivot is at
+# base x -1.745, 35 mm WEST of the lane line, and the B exit tag 504 is laid on that x (-1.745, not the lane's -1.71):
+# both pivot directions turn on one spot, 47.7 mm from the caster centre line to tag 500's plate. This replaces
+# the "10 mm = 25 px / -1.725" of the lines above.
+# Tags 400-402 and 501 were laid by tape from tag 500 when it was ~15 mm west of its design x (17, last section):
+# their real x is probably ~15 mm west of the values below until they are re-laid from the plate references.
+# Corridor tags 400-405 and tag 500: x provisional until the top-strip seams are measured (V-01).
 tags:
-  # Dock (charger, robot centre stops at x -1.9123)
-  500:
-    x: -1.3623
-    y: 3.02
-    type: DOCK
-    zone: DOCK
-
-  # Pivot Tags — Entry = read facing east on the zone A lane,
-  #              Exit  = read after the pivot, facing into the corridor
-  501:
-    x: -1.16
-    y: 3.02
-    type: PIVOT
-    zone: A
-    name: Entry_B
-  505:
+  100:
     x: -1.71
-    y: 3.58
-    type: PIVOT
+    y: -1.7
+    type: WORK
     zone: B
-    name: Exit_B
-
-  502:
-    x: 2.26
-    y: 3.02
-    type: PIVOT
-    zone: A
-    name: Entry_C
-  506:
+  101:
+    x: -1.71
+    y: -1.2
+    type: WORK
+    zone: B
+  102:
+    x: -1.71
+    y: -0.7
+    type: WORK
+    zone: B
+  103:
+    x: -1.71
+    y: -0.2
+    type: WORK
+    zone: B
+  104:
+    x: -1.71
+    y: 0.3
+    type: WORK
+    zone: B
+  105:
+    x: -1.71
+    y: 0.8
+    type: WORK
+    zone: B
+  106:
+    x: -1.71
+    y: 1.3
+    type: WORK
+    zone: B
+  107:
+    x: -1.71
+    y: 1.8
+    type: WORK
+    zone: B
+  108:
+    x: -1.71
+    y: 2.3
+    type: WORK
+    zone: B
+  109:
+    x: -1.71
+    y: 2.9
+    type: WORK
+    zone: B
+  110:
     x: 1.71
-    y: 2.49
-    type: PIVOT
+    y: 1.7
+    type: WORK
     zone: C
-    name: Exit_C
-
-  503:
-    x: 2.76
-    y: 3.02
-    type: PIVOT
-    zone: A
-    name: Entry_D
-  507:
-    x: 2.18
-    y: 3.59
-    type: PIVOT
+  111:
+    x: 1.71
+    y: 1.2
+    type: WORK
+    zone: C
+  112:
+    x: 1.71
+    y: 0.7
+    type: WORK
+    zone: C
+  113:
+    x: 1.71
+    y: 0.2
+    type: WORK
+    zone: C
+  114:
+    x: 1.71
+    y: -0.3
+    type: WORK
+    zone: C
+  115:
+    x: 1.71
+    y: -0.8
+    type: WORK
+    zone: C
+  116:
+    x: 1.71
+    y: -1.3
+    type: WORK
+    zone: C
+  117:
+    x: 1.71
+    y: -1.8
+    type: WORK
+    zone: C
+  118:
+    x: 1.71
+    y: -2.3
+    type: WORK
+    zone: C
+  119:
+    x: 1.71
+    y: -2.8
+    type: WORK
+    zone: C
+  120:
+    x: 2.19
+    y: -1.7
+    type: WORK
     zone: D
-    name: Exit_D
-
-  504:
-    x: 6.15
-    y: 3.02
-    type: PIVOT
-    zone: A
-    name: Entry_E
-  508:
-    x: 5.6
-    y: 2.47
-    type: PIVOT
+  121:
+    x: 2.19
+    y: -1.2
+    type: WORK
+    zone: D
+  122:
+    x: 2.19
+    y: -0.7
+    type: WORK
+    zone: D
+  123:
+    x: 2.19
+    y: -0.2
+    type: WORK
+    zone: D
+  124:
+    x: 2.19
+    y: 0.3
+    type: WORK
+    zone: D
+  125:
+    x: 2.19
+    y: 0.8
+    type: WORK
+    zone: D
+  126:
+    x: 2.19
+    y: 1.3
+    type: WORK
+    zone: D
+  127:
+    x: 2.19
+    y: 1.8
+    type: WORK
+    zone: D
+  128:
+    x: 2.19
+    y: 2.3
+    type: WORK
+    zone: D
+  129:
+    x: 5.61
+    y: 1.7
+    type: WORK
     zone: E
-    name: Exit_E
-
-  # Zone A Moving Tags (west -> east)
+  130:
+    x: 5.61
+    y: 1.2
+    type: WORK
+    zone: E
+  131:
+    x: 5.61
+    y: 0.7
+    type: WORK
+    zone: E
+  132:
+    x: 5.61
+    y: 0.2
+    type: WORK
+    zone: E
+  133:
+    x: 5.61
+    y: -0.3
+    type: WORK
+    zone: E
+  134:
+    x: 5.61
+    y: -0.8
+    type: WORK
+    zone: E
+  135:
+    x: 5.61
+    y: -1.3
+    type: WORK
+    zone: E
+  136:
+    x: 5.61
+    y: -1.8
+    type: WORK
+    zone: E
+  137:
+    x: 5.61
+    y: -2.3
+    type: WORK
+    zone: E
+  138:
+    x: 5.61
+    y: -2.8
+    type: WORK
+    zone: E
   400:
-    x: -0.66
+    x: -0.22
     y: 3.02
     type: MOVE
     zone: A
   401:
-    x: -0.16
+    x: 0.67
     y: 3.02
     type: MOVE
     zone: A
   402:
-    x: 0.34
+    x: 1.59
     y: 3.02
     type: MOVE
     zone: A
   403:
-    x: 0.84
+    x: 3.67
     y: 3.02
     type: MOVE
     zone: A
   404:
-    x: 1.34
+    x: 4.59
     y: 3.02
     type: MOVE
     zone: A
   405:
-    x: 1.84
+    x: 5.5
     y: 3.02
     type: MOVE
     zone: A
-  406:
-    x: 3.23
+  500:
+    x: -1.165
     y: 3.02
-    type: MOVE
+    type: PIVOT
     zone: A
-  407:
-    x: 3.73
+  501:
+    x: 2.29
     y: 3.02
-    type: MOVE
+    type: PIVOT
     zone: A
-  408:
-    x: 4.23
+  502:
+    x: 2.8
     y: 3.02
-    type: MOVE
+    type: PIVOT
     zone: A
-  409:
-    x: 4.73
+  503:
+    x: 6.19
     y: 3.02
-    type: MOVE
+    type: PIVOT
     zone: A
-  410:
-    x: 5.23
+  504:
+    x: -1.745
+    y: 3.61
+    type: PIVOT
+    zone: B
+  505:
+    x: 1.71
+    y: 2.308
+    type: PIVOT
+    zone: C
+  506:
+    x: 2.19
+    y: 3.62
+    type: PIVOT
+    zone: D
+  507:
+    x: 5.61
+    y: 2.308
+    type: PIVOT
+    zone: E
+  590:
+    x: -1.165
     y: 3.02
-    type: MOVE
+    type: DOCK
     zone: A
-  411:
-    x: 5.73
-    y: 3.02
-    type: MOVE
-    zone: A
-
-  # Zone B Work Tags (112 -> 100)
-  112:
-    x: -1.7115   # design -1.71, calibrated 2026-09-28 16:14 (-1.5 mm; prev 14:04 -1.7102)
-    y: 2.9450   # design 2.95, calibrated 2026-09-28 16:14 (-5.0 mm; prev 14:04 2.9451)
-    yaw: -0.41   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.41 deg off the lane axis; prev 14:04 -0.48)
-    type: WORK
-    zone: B
-  111:
-    x: -1.7091   # design -1.71, calibrated 2026-09-28 16:14 (+0.9 mm; prev 14:04 -1.7082)
-    y: 2.5447   # design 2.55, calibrated 2026-09-28 16:14 (-5.3 mm; prev 14:04 2.5458)
-    yaw: -0.40   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.40 deg off the lane axis; prev 14:04 -0.48)
-    type: WORK
-    zone: B
-  110:
-    x: -1.7109   # design -1.71, calibrated 2026-09-28 16:14 (-0.9 mm; prev 14:04 -1.7100)
-    y: 2.1445   # design 2.15, calibrated 2026-09-28 16:14 (-5.5 mm; prev 14:04 2.1459)
-    yaw: -0.25   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.25 deg off the lane axis; prev 14:04 -0.28)
-    type: WORK
-    zone: B
-  109:
-    x: -1.7072   # design -1.71, calibrated 2026-09-28 16:14 (+2.8 mm; prev 14:04 -1.7069)
-    y: 1.7462   # design 1.75, calibrated 2026-09-28 16:14 (-3.8 mm; prev 14:04 1.7470)
-    yaw: -0.16   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.16 deg off the lane axis; prev 14:04 -0.21)
-    type: WORK
-    zone: B
-  108:
-    x: -1.7043   # design -1.71, calibrated 2026-09-28 16:14 (+5.7 mm; prev 14:04 -1.7050)
-    y: 1.3473   # design 1.35, calibrated 2026-09-28 16:14 (-2.7 mm; prev 14:04 1.3480)
-    yaw: 0.21   # tag x-axis heading, calibrated 2026-09-28 16:14 (+0.21 deg off the lane axis; prev 14:04 0.14)
-    type: WORK
-    zone: B
-  107:
-    x: -1.7063   # design -1.71, calibrated 2026-09-28 16:14 (+3.7 mm; prev 14:04 -1.7073)
-    y: 0.9474   # design 0.95, calibrated 2026-09-28 16:14 (-2.6 mm; prev 14:04 0.9457)
-    yaw: -0.13   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.13 deg off the lane axis; prev 14:04 -0.01)
-    type: WORK
-    zone: B
-  106:
-    x: -1.7025   # design -1.71, calibrated 2026-09-28 16:14 (+7.5 mm; prev 14:04 -1.7030)
-    y: 0.5492   # design 0.55, calibrated 2026-09-28 16:14 (-0.8 mm; prev 14:04 0.5461)
-    yaw: -0.18   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.18 deg off the lane axis; prev 14:04 -0.11)
-    type: WORK
-    zone: B
-  105:
-    x: -1.7015   # design -1.71, calibrated 2026-09-28 16:14 (+8.5 mm; prev 14:04 -1.7010)
-    y: 0.1489   # design 0.15, calibrated 2026-09-28 16:14 (-1.1 mm; prev 14:04 0.1467)
-    yaw: -0.14   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.14 deg off the lane axis; prev 14:04 0.05)
-    type: WORK
-    zone: B
-  104:
-    x: -1.7031   # design -1.71, TAG RE-LAID and re-calibrated 2026-09-28 21:33 (+6.9 mm; before the re-lay 16:14 -1.7066, 14:04 -1.7049)
-    y: -0.2530   # design -0.25, re-calibrated 2026-09-28 21:33 (-3.0 mm; before the re-lay 16:14 -0.2531)
-    yaw: 0.16   # tag x-axis heading, re-calibrated 2026-09-28 21:33 (+0.16 deg off the lane axis; before the re-lay 16:14 0.43, 14:04 0.37)
-    type: WORK
-    zone: B
-  103:
-    x: -1.7010   # design -1.71, calibrated 2026-09-28 16:14 (+9.0 mm; prev 14:04 -1.7003)
-    y: -0.6513   # design -0.65, calibrated 2026-09-28 16:14 (-1.3 mm; prev 14:04 -0.6501)
-    yaw: -0.47   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.47 deg off the lane axis; prev 14:04 -0.48)
-    type: WORK
-    zone: B
-  102:
-    x: -1.7017   # design -1.71, calibrated 2026-09-28 16:14 (+8.3 mm; prev 14:04 -1.7018)
-    y: -1.0502   # design -1.05, calibrated 2026-09-28 16:14 (-0.2 mm; prev 14:04 -1.0496)
-    yaw: -0.30   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.30 deg off the lane axis; prev 14:04 -0.33)
-    type: WORK
-    zone: B
-  101:
-    x: -1.7033   # design -1.71, calibrated 2026-09-28 16:14 (+6.7 mm; prev 14:04 -1.7038)
-    y: -1.4501   # design -1.45, calibrated 2026-09-28 16:14 (-0.1 mm; prev 14:04 -1.4487)
-    yaw: -0.35   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.35 deg off the lane axis; prev 14:04 -0.45)
-    type: WORK
-    zone: B
-  100:
-    x: -1.7032   # design -1.71, calibrated 2026-09-28 16:14 (+6.8 mm; prev 14:04 -1.7031)
-    y: -1.8475   # design -1.85, calibrated 2026-09-28 16:14 (+2.5 mm; prev 14:04 -1.8466)
-    yaw: -0.23   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.23 deg off the lane axis; prev 14:04 -0.25)
-    type: WORK
-    zone: B
-
-  # Zone C Work Tags (113 -> 125)
-  113:
-    x: 1.6770   # design 1.71, calibrated 2026-09-28 16:14 (-33.0 mm; prev 14:04 1.6768)
-    y: 1.8410   # design 1.85, calibrated 2026-09-28 16:14 (-9.0 mm; prev 14:04 1.8404)
-    yaw: 179.74   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.26 deg off the lane axis; prev 14:04 179.75)
-    type: WORK
-    zone: C
-  114:
-    x: 1.6801   # design 1.71, calibrated 2026-09-28 16:14 (-29.9 mm; prev 14:04 1.6804)
-    y: 1.4425   # design 1.45, calibrated 2026-09-28 16:14 (-7.5 mm; prev 14:04 1.4417)
-    yaw: -180.00   # tag x-axis heading, calibrated 2026-09-28 16:14 (+0.00 deg off the lane axis; prev 14:04 -180.00)
-    type: WORK
-    zone: C
-  115:
-    x: 1.6836   # design 1.71, calibrated 2026-09-28 16:14 (-26.4 mm; prev 14:04 1.6830)
-    y: 1.0436   # design 1.05, calibrated 2026-09-28 16:14 (-6.4 mm; prev 14:04 1.0429)
-    yaw: -179.84   # tag x-axis heading, calibrated 2026-09-28 16:14 (+0.16 deg off the lane axis; prev 14:04 -179.81)
-    type: WORK
-    zone: C
-  116:
-    x: 1.6866   # design 1.71, calibrated 2026-09-28 16:14 (-23.4 mm; prev 14:04 1.6869)
-    y: 0.6458   # design 0.65, calibrated 2026-09-28 16:14 (-4.2 mm; prev 14:04 0.6447)
-    yaw: 179.23   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.77 deg off the lane axis; prev 14:04 179.23)
-    type: WORK
-    zone: C
-  117:
-    x: 1.6908   # design 1.71, calibrated 2026-09-28 16:14 (-19.2 mm; prev 14:04 1.6916)
-    y: 0.2450   # design 0.25, calibrated 2026-09-28 16:14 (-5.0 mm; prev 14:04 0.2453)
-    yaw: -179.90   # tag x-axis heading, calibrated 2026-09-28 16:14 (+0.10 deg off the lane axis; prev 14:04 -179.88)
-    type: WORK
-    zone: C
-  118:
-    x: 1.6896   # design 1.71, calibrated 2026-09-28 16:14 (-20.4 mm; prev 09-22 1.6929, 14:04 session did not see cross tag 4)
-    y: -0.1537   # design -0.15, calibrated 2026-09-28 16:14 (-3.7 mm; prev 09-22 -0.1543, 14:04 session did not see cross tag 4)
-    yaw: 180.00   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.00 deg off the lane axis; prev 09-22 -179.98, 14:04 session did not see cross tag 4)
-    type: WORK
-    zone: C
-  119:
-    x: 1.6929   # design 1.71, calibrated 2026-09-28 16:14 (-17.1 mm; prev 09-22 1.6959, 14:04 session did not see cross tag 4)
-    y: -0.5496   # design -0.55, calibrated 2026-09-28 16:14 (+0.4 mm; prev 09-22 -0.5501, 14:04 session did not see cross tag 4)
-    yaw: -179.93   # tag x-axis heading, calibrated 2026-09-28 16:14 (+0.07 deg off the lane axis; prev 09-22 -179.93, 14:04 session did not see cross tag 4)
-    type: WORK
-    zone: C
-  120:
-    x: 1.6960   # design 1.71, calibrated 2026-09-28 16:14 (-14.0 mm; prev 09-22 1.6988, 14:04 session did not see cross tag 4)
-    y: -0.9517   # design -0.95, calibrated 2026-09-28 16:14 (-1.7 mm; prev 09-22 -0.9511, 14:04 session did not see cross tag 4)
-    yaw: 179.70   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.30 deg off the lane axis; prev 09-22 179.69, 14:04 session did not see cross tag 4)
-    type: WORK
-    zone: C
-  121:
-    x: 1.6915   # design 1.71, calibrated 2026-09-28 16:14 (-18.5 mm; prev 14:04 1.6917)
-    y: -1.3557   # design -1.35, calibrated 2026-09-28 16:14 (-5.7 mm; prev 14:04 -1.3525)
-    yaw: 179.93   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.07 deg off the lane axis; prev 14:04 -179.93)
-    type: WORK
-    zone: C
-  122:
-    x: 1.6918   # design 1.71, calibrated 2026-09-28 16:14 (-18.2 mm; prev 14:04 1.6923)
-    y: -1.7538   # design -1.75, calibrated 2026-09-28 16:14 (-3.8 mm; prev 14:04 -1.7515)
-    yaw: 179.27   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.73 deg off the lane axis; prev 14:04 179.36)
-    type: WORK
-    zone: C
-  123:
-    x: 1.6927   # design 1.71, calibrated 2026-09-28 16:14 (-17.3 mm; prev 14:04 1.6939)
-    y: -2.1528   # design -2.15, calibrated 2026-09-28 16:14 (-2.8 mm; prev 14:04 -2.1501)
-    yaw: -179.95   # tag x-axis heading, calibrated 2026-09-28 16:14 (+0.05 deg off the lane axis; prev 14:04 -179.87)
-    type: WORK
-    zone: C
-  124:
-    x: 1.6935   # design 1.71, calibrated 2026-09-28 16:14 (-16.5 mm; prev 14:04 1.6971)
-    y: -2.5517   # design -2.55, calibrated 2026-09-28 16:14 (-1.7 mm; prev 14:04 -2.5481)
-    yaw: 179.54   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.46 deg off the lane axis; prev 14:04 179.70)
-    type: WORK
-    zone: C
-  125:
-    x: 1.6948   # design 1.71, calibrated 2026-09-28 16:14 (-15.2 mm; prev 14:04 1.6986)
-    y: -2.9531   # design -2.95, calibrated 2026-09-28 16:14 (-3.1 mm; prev 14:04 -2.9505)
-    yaw: 179.72   # tag x-axis heading, calibrated 2026-09-28 16:14 (-0.28 deg off the lane axis; prev 14:04 179.82)
-    type: WORK
-    zone: C
-
-  # Zone D Work Tags (137 -> 126)
-  137:
-    x: 2.18
-    y: 2.55
-    type: WORK
-    zone: D
-  136:
-    x: 2.18
-    y: 2.15
-    type: WORK
-    zone: D
-  135:
-    x: 2.18
-    y: 1.75
-    type: WORK
-    zone: D
-  134:
-    x: 2.18
-    y: 1.35
-    type: WORK
-    zone: D
-  133:
-    x: 2.18
-    y: 0.95
-    type: WORK
-    zone: D
-  132:
-    x: 2.18
-    y: 0.55
-    type: WORK
-    zone: D
-  131:
-    x: 2.18
-    y: 0.15
-    type: WORK
-    zone: D
-  130:
-    x: 2.18
-    y: -0.25
-    type: WORK
-    zone: D
-  129:
-    x: 2.18
-    y: -0.65
-    type: WORK
-    zone: D
-  128:
-    x: 2.18
-    y: -1.05
-    type: WORK
-    zone: D
-  127:
-    x: 2.18
-    y: -1.45
-    type: WORK
-    zone: D
-  126:
-    x: 2.18
-    y: -1.85
-    type: WORK
-    zone: D
-
-  # Zone E Work Tags (138 -> 150)
-  138:
-    x: 5.6
-    y: 1.85
-    type: WORK
-    zone: E
-  139:
-    x: 5.6
-    y: 1.45
-    type: WORK
-    zone: E
-  140:
-    x: 5.6
-    y: 1.05
-    type: WORK
-    zone: E
-  141:
-    x: 5.6
-    y: 0.65
-    type: WORK
-    zone: E
-  142:
-    x: 5.6
-    y: 0.25
-    type: WORK
-    zone: E
-  143:
-    x: 5.6
-    y: -0.15
-    type: WORK
-    zone: E
-  144:
-    x: 5.6
-    y: -0.55
-    type: WORK
-    zone: E
-  145:
-    x: 5.6
-    y: -0.95
-    type: WORK
-    zone: E
-  146:
-    x: 5.6
-    y: -1.35
-    type: WORK
-    zone: E
-  147:
-    x: 5.6
-    y: -1.75
-    type: WORK
-    zone: E
-  148:
-    x: 5.6
-    y: -2.15
-    type: WORK
-    zone: E
-  149:
-    x: 5.6
-    y: -2.55
-    type: WORK
-    zone: E
-  150:
-    x: 5.6
-    y: -2.95
-    type: WORK
-    zone: E
-
-# Navigation Graph Edges
+    view_tag: 500
 edges:
-  # Zone A corridor (forward = east, backward = reversing west)
-  - from: 500
-    to: 501
-    direction: forward
-    type: move
-  - from: 501
-    to: 500
-    direction: backward
-    type: move
-  - from: 501
-    to: 400
-    direction: forward
-    type: move
-  - from: 400
-    to: 501
-    direction: backward
-    type: move
-  - from: 400
-    to: 401
-    direction: forward
-    type: move
-  - from: 401
-    to: 400
-    direction: backward
-    type: move
-  - from: 401
-    to: 402
-    direction: forward
-    type: move
-  - from: 402
-    to: 401
-    direction: backward
-    type: move
-  - from: 402
-    to: 403
-    direction: forward
-    type: move
-  - from: 403
-    to: 402
-    direction: backward
-    type: move
-  - from: 403
-    to: 404
-    direction: forward
-    type: move
-  - from: 404
-    to: 403
-    direction: backward
-    type: move
-  - from: 404
-    to: 405
-    direction: forward
-    type: move
-  - from: 405
-    to: 404
-    direction: backward
-    type: move
-  - from: 405
-    to: 502
-    direction: forward
-    type: move
-  - from: 502
-    to: 405
-    direction: backward
-    type: move
-  - from: 502
-    to: 503
-    direction: forward
-    type: move
-  - from: 503
-    to: 502
-    direction: backward
-    type: move
-  - from: 503
-    to: 406
-    direction: forward
-    type: move
-  - from: 406
-    to: 503
-    direction: backward
-    type: move
-  - from: 406
-    to: 407
-    direction: forward
-    type: move
-  - from: 407
-    to: 406
-    direction: backward
-    type: move
-  - from: 407
-    to: 408
-    direction: forward
-    type: move
-  - from: 408
-    to: 407
-    direction: backward
-    type: move
-  - from: 408
-    to: 409
-    direction: forward
-    type: move
-  - from: 409
-    to: 408
-    direction: backward
-    type: move
-  - from: 409
-    to: 410
-    direction: forward
-    type: move
-  - from: 410
-    to: 409
-    direction: backward
-    type: move
-  - from: 410
-    to: 411
-    direction: forward
-    type: move
-  - from: 411
-    to: 410
-    direction: backward
-    type: move
-  - from: 411
-    to: 504
-    direction: forward
-    type: move
-  - from: 504
-    to: 411
-    direction: backward
-    type: move
-
-  # Zone B (pivot at 501 -> 505, then backward into the corridor)
-  - from: 501
-    to: 505
-    direction: turn_ccw_90
-    type: pivot
-  - from: 505
-    to: 501
-    direction: turn_cw_90
-    type: pivot
-  - from: 505
-    to: 112
-    direction: backward
-    type: move
-  - from: 112
-    to: 505
-    direction: forward
-    type: move
-  - from: 112
-    to: 111
-    direction: backward
-    type: move
-  - from: 111
-    to: 112
-    direction: forward
-    type: move
-  - from: 111
-    to: 110
-    direction: backward
-    type: move
-  - from: 110
-    to: 111
-    direction: forward
-    type: move
-  - from: 110
-    to: 109
-    direction: backward
-    type: move
-  - from: 109
-    to: 110
-    direction: forward
-    type: move
-  - from: 109
-    to: 108
-    direction: backward
-    type: move
-  - from: 108
-    to: 109
-    direction: forward
-    type: move
-  - from: 108
-    to: 107
-    direction: backward
-    type: move
-  - from: 107
-    to: 108
-    direction: forward
-    type: move
-  - from: 107
-    to: 106
-    direction: backward
-    type: move
-  - from: 106
-    to: 107
-    direction: forward
-    type: move
-  - from: 106
-    to: 105
-    direction: backward
-    type: move
-  - from: 105
-    to: 106
-    direction: forward
-    type: move
-  - from: 105
-    to: 104
-    direction: backward
-    type: move
-  - from: 104
-    to: 105
-    direction: forward
-    type: move
-  - from: 104
-    to: 103
-    direction: backward
-    type: move
-  - from: 103
-    to: 104
-    direction: forward
-    type: move
-  - from: 103
-    to: 102
-    direction: backward
-    type: move
-  - from: 102
-    to: 103
-    direction: forward
-    type: move
-  - from: 102
-    to: 101
-    direction: backward
-    type: move
-  - from: 101
-    to: 102
-    direction: forward
-    type: move
-  - from: 101
-    to: 100
-    direction: backward
-    type: move
-  - from: 100
-    to: 101
-    direction: forward
-    type: move
-
-  # Zone C (pivot at 502 -> 506, then forward into the corridor)
-  - from: 502
-    to: 506
-    direction: turn_cw_90
-    type: pivot
-  - from: 506
-    to: 502
-    direction: turn_ccw_90
-    type: pivot
-  - from: 506
-    to: 113
-    direction: forward
-    type: move
-  - from: 113
-    to: 506
-    direction: backward
-    type: move
-  - from: 113
-    to: 114
-    direction: forward
-    type: move
-  - from: 114
-    to: 113
-    direction: backward
-    type: move
-  - from: 114
-    to: 115
-    direction: forward
-    type: move
-  - from: 115
-    to: 114
-    direction: backward
-    type: move
-  - from: 115
-    to: 116
-    direction: forward
-    type: move
-  - from: 116
-    to: 115
-    direction: backward
-    type: move
-  - from: 116
-    to: 117
-    direction: forward
-    type: move
-  - from: 117
-    to: 116
-    direction: backward
-    type: move
-  - from: 117
-    to: 118
-    direction: forward
-    type: move
-  - from: 118
-    to: 117
-    direction: backward
-    type: move
-  - from: 118
-    to: 119
-    direction: forward
-    type: move
-  - from: 119
-    to: 118
-    direction: backward
-    type: move
-  - from: 119
-    to: 120
-    direction: forward
-    type: move
-  - from: 120
-    to: 119
-    direction: backward
-    type: move
-  - from: 120
-    to: 121
-    direction: forward
-    type: move
-  - from: 121
-    to: 120
-    direction: backward
-    type: move
-  - from: 121
-    to: 122
-    direction: forward
-    type: move
-  - from: 122
-    to: 121
-    direction: backward
-    type: move
-  - from: 122
-    to: 123
-    direction: forward
-    type: move
-  - from: 123
-    to: 122
-    direction: backward
-    type: move
-  - from: 123
-    to: 124
-    direction: forward
-    type: move
-  - from: 124
-    to: 123
-    direction: backward
-    type: move
-  - from: 124
-    to: 125
-    direction: forward
-    type: move
-  - from: 125
-    to: 124
-    direction: backward
-    type: move
-
-  # Zone D (pivot at 503 -> 507, then backward into the corridor)
-  - from: 503
-    to: 507
-    direction: turn_ccw_90
-    type: pivot
-  - from: 507
-    to: 503
-    direction: turn_cw_90
-    type: pivot
-  - from: 507
-    to: 137
-    direction: backward
-    type: move
-  - from: 137
-    to: 507
-    direction: forward
-    type: move
-  - from: 137
-    to: 136
-    direction: backward
-    type: move
-  - from: 136
-    to: 137
-    direction: forward
-    type: move
-  - from: 136
-    to: 135
-    direction: backward
-    type: move
-  - from: 135
-    to: 136
-    direction: forward
-    type: move
-  - from: 135
-    to: 134
-    direction: backward
-    type: move
-  - from: 134
-    to: 135
-    direction: forward
-    type: move
-  - from: 134
-    to: 133
-    direction: backward
-    type: move
-  - from: 133
-    to: 134
-    direction: forward
-    type: move
-  - from: 133
-    to: 132
-    direction: backward
-    type: move
-  - from: 132
-    to: 133
-    direction: forward
-    type: move
-  - from: 132
-    to: 131
-    direction: backward
-    type: move
-  - from: 131
-    to: 132
-    direction: forward
-    type: move
-  - from: 131
-    to: 130
-    direction: backward
-    type: move
-  - from: 130
-    to: 131
-    direction: forward
-    type: move
-  - from: 130
-    to: 129
-    direction: backward
-    type: move
-  - from: 129
-    to: 130
-    direction: forward
-    type: move
-  - from: 129
-    to: 128
-    direction: backward
-    type: move
-  - from: 128
-    to: 129
-    direction: forward
-    type: move
-  - from: 128
-    to: 127
-    direction: backward
-    type: move
-  - from: 127
-    to: 128
-    direction: forward
-    type: move
-  - from: 127
-    to: 126
-    direction: backward
-    type: move
-  - from: 126
-    to: 127
-    direction: forward
-    type: move
-
-  # Zone E (pivot at 504 -> 508, then forward into the corridor)
-  - from: 504
-    to: 508
-    direction: turn_cw_90
-    type: pivot
-  - from: 508
-    to: 504
-    direction: turn_ccw_90
-    type: pivot
-  - from: 508
-    to: 138
-    direction: forward
-    type: move
-  - from: 138
-    to: 508
-    direction: backward
-    type: move
-  - from: 138
-    to: 139
-    direction: forward
-    type: move
-  - from: 139
-    to: 138
-    direction: backward
-    type: move
-  - from: 139
-    to: 140
-    direction: forward
-    type: move
-  - from: 140
-    to: 139
-    direction: backward
-    type: move
-  - from: 140
-    to: 141
-    direction: forward
-    type: move
-  - from: 141
-    to: 140
-    direction: backward
-    type: move
-  - from: 141
-    to: 142
-    direction: forward
-    type: move
-  - from: 142
-    to: 141
-    direction: backward
-    type: move
-  - from: 142
-    to: 143
-    direction: forward
-    type: move
-  - from: 143
-    to: 142
-    direction: backward
-    type: move
-  - from: 143
-    to: 144
-    direction: forward
-    type: move
-  - from: 144
-    to: 143
-    direction: backward
-    type: move
-  - from: 144
-    to: 145
-    direction: forward
-    type: move
-  - from: 145
-    to: 144
-    direction: backward
-    type: move
-  - from: 145
-    to: 146
-    direction: forward
-    type: move
-  - from: 146
-    to: 145
-    direction: backward
-    type: move
-  - from: 146
-    to: 147
-    direction: forward
-    type: move
-  - from: 147
-    to: 146
-    direction: backward
-    type: move
-  - from: 147
-    to: 148
-    direction: forward
-    type: move
-  - from: 148
-    to: 147
-    direction: backward
-    type: move
-  - from: 148
-    to: 149
-    direction: forward
-    type: move
-  - from: 149
-    to: 148
-    direction: backward
-    type: move
-  - from: 149
-    to: 150
-    direction: forward
-    type: move
-  - from: 150
-    to: 149
-    direction: backward
-    type: move
+  - {from: 500, to: 504, direction: turn_ccw_90, type: pivot}
+  - {from: 504, to: 500, direction: turn_cw_90, type: pivot}
+  - {from: 501, to: 505, direction: turn_cw_90, type: pivot}
+  - {from: 505, to: 501, direction: turn_ccw_90, type: pivot}
+  - {from: 502, to: 506, direction: turn_ccw_90, type: pivot}
+  - {from: 506, to: 502, direction: turn_cw_90, type: pivot}
+  - {from: 503, to: 507, direction: turn_cw_90, type: pivot}
+  - {from: 507, to: 503, direction: turn_ccw_90, type: pivot}
+  - {from: 500, to: 400, direction: forward, type: move}
+  - {from: 400, to: 500, direction: backward, type: move}
+  - {from: 400, to: 401, direction: forward, type: move}
+  - {from: 401, to: 400, direction: backward, type: move}
+  - {from: 401, to: 402, direction: forward, type: move}
+  - {from: 402, to: 401, direction: backward, type: move}
+  - {from: 402, to: 501, direction: forward, type: move}
+  - {from: 501, to: 402, direction: backward, type: move}
+  - {from: 501, to: 502, direction: forward, type: move}
+  - {from: 502, to: 501, direction: backward, type: move}
+  - {from: 502, to: 403, direction: forward, type: move}
+  - {from: 403, to: 502, direction: backward, type: move}
+  - {from: 403, to: 404, direction: forward, type: move}
+  - {from: 404, to: 403, direction: backward, type: move}
+  - {from: 404, to: 405, direction: forward, type: move}
+  - {from: 405, to: 404, direction: backward, type: move}
+  - {from: 405, to: 503, direction: forward, type: move}
+  - {from: 503, to: 405, direction: backward, type: move}
+  - {from: 100, to: 101, direction: forward, type: move}
+  - {from: 101, to: 100, direction: backward, type: move}
+  - {from: 101, to: 102, direction: forward, type: move}
+  - {from: 102, to: 101, direction: backward, type: move}
+  - {from: 102, to: 103, direction: forward, type: move}
+  - {from: 103, to: 102, direction: backward, type: move}
+  - {from: 103, to: 104, direction: forward, type: move}
+  - {from: 104, to: 103, direction: backward, type: move}
+  - {from: 104, to: 105, direction: forward, type: move}
+  - {from: 105, to: 104, direction: backward, type: move}
+  - {from: 105, to: 106, direction: forward, type: move}
+  - {from: 106, to: 105, direction: backward, type: move}
+  - {from: 106, to: 107, direction: forward, type: move}
+  - {from: 107, to: 106, direction: backward, type: move}
+  - {from: 107, to: 108, direction: forward, type: move}
+  - {from: 108, to: 107, direction: backward, type: move}
+  - {from: 108, to: 109, direction: forward, type: move}
+  - {from: 109, to: 108, direction: backward, type: move}
+  - {from: 504, to: 109, direction: backward, type: move}
+  - {from: 109, to: 504, direction: forward, type: move}
+  - {from: 110, to: 111, direction: forward, type: move}
+  - {from: 111, to: 110, direction: backward, type: move}
+  - {from: 111, to: 112, direction: forward, type: move}
+  - {from: 112, to: 111, direction: backward, type: move}
+  - {from: 112, to: 113, direction: forward, type: move}
+  - {from: 113, to: 112, direction: backward, type: move}
+  - {from: 113, to: 114, direction: forward, type: move}
+  - {from: 114, to: 113, direction: backward, type: move}
+  - {from: 114, to: 115, direction: forward, type: move}
+  - {from: 115, to: 114, direction: backward, type: move}
+  - {from: 115, to: 116, direction: forward, type: move}
+  - {from: 116, to: 115, direction: backward, type: move}
+  - {from: 116, to: 117, direction: forward, type: move}
+  - {from: 117, to: 116, direction: backward, type: move}
+  - {from: 117, to: 118, direction: forward, type: move}
+  - {from: 118, to: 117, direction: backward, type: move}
+  - {from: 118, to: 119, direction: forward, type: move}
+  - {from: 119, to: 118, direction: backward, type: move}
+  - {from: 505, to: 110, direction: forward, type: move}
+  - {from: 110, to: 505, direction: backward, type: move}
+  - {from: 120, to: 121, direction: forward, type: move}
+  - {from: 121, to: 120, direction: backward, type: move}
+  - {from: 121, to: 122, direction: forward, type: move}
+  - {from: 122, to: 121, direction: backward, type: move}
+  - {from: 122, to: 123, direction: forward, type: move}
+  - {from: 123, to: 122, direction: backward, type: move}
+  - {from: 123, to: 124, direction: forward, type: move}
+  - {from: 124, to: 123, direction: backward, type: move}
+  - {from: 124, to: 125, direction: forward, type: move}
+  - {from: 125, to: 124, direction: backward, type: move}
+  - {from: 125, to: 126, direction: forward, type: move}
+  - {from: 126, to: 125, direction: backward, type: move}
+  - {from: 126, to: 127, direction: forward, type: move}
+  - {from: 127, to: 126, direction: backward, type: move}
+  - {from: 127, to: 128, direction: forward, type: move}
+  - {from: 128, to: 127, direction: backward, type: move}
+  - {from: 506, to: 128, direction: backward, type: move}
+  - {from: 128, to: 506, direction: forward, type: move}
+  - {from: 129, to: 130, direction: forward, type: move}
+  - {from: 130, to: 129, direction: backward, type: move}
+  - {from: 130, to: 131, direction: forward, type: move}
+  - {from: 131, to: 130, direction: backward, type: move}
+  - {from: 131, to: 132, direction: forward, type: move}
+  - {from: 132, to: 131, direction: backward, type: move}
+  - {from: 132, to: 133, direction: forward, type: move}
+  - {from: 133, to: 132, direction: backward, type: move}
+  - {from: 133, to: 134, direction: forward, type: move}
+  - {from: 134, to: 133, direction: backward, type: move}
+  - {from: 134, to: 135, direction: forward, type: move}
+  - {from: 135, to: 134, direction: backward, type: move}
+  - {from: 135, to: 136, direction: forward, type: move}
+  - {from: 136, to: 135, direction: backward, type: move}
+  - {from: 136, to: 137, direction: forward, type: move}
+  - {from: 137, to: 136, direction: backward, type: move}
+  - {from: 137, to: 138, direction: forward, type: move}
+  - {from: 138, to: 137, direction: backward, type: move}
+  - {from: 507, to: 129, direction: forward, type: move}
+  - {from: 129, to: 507, direction: backward, type: move}
+  - {from: 590, to: 500, direction: forward, type: move}
+  - {from: 500, to: 590, direction: backward, type: move}

@@ -282,6 +282,19 @@ def pose_error(result, T_true):
 
 def main():
     import yaml
+    # Written for, and run on, the OLD tag layout (stops 100 / 106 / 119 / 132 /
+    # 145, the plan table accepted for it): its map is kept as
+    # map_layout_before_20261229.yaml and its robot.yaml had no per-tag stop
+    # columns. The layout in use since 2026-12-29 has its plans checked in
+    # check_plate_calib.py section 16.
+    with open(paths.CONFIG_PATH) as f:
+        old_robot = yaml.safe_load(f)
+    old_robot['robot']['stop_offset_by_tag'] = {}
+    old_cfg = os.path.join(tempfile.mkdtemp(prefix='plate_calib_rig_cfg_'), 'robot_old_layout.yaml')
+    with open(old_cfg, 'w') as f:
+        yaml.safe_dump(old_robot, f)
+    paths.MAP_PATH = os.path.join(os.path.dirname(paths.MAP_PATH), 'map_layout_before_20261229.yaml')
+    paths.CONFIG_PATH = old_cfg
     with open(paths.MAP_PATH) as f:
         tags_map = yaml.safe_load(f)['tags']
     model = sn.SensorModel.from_config()

@@ -109,6 +109,13 @@ import yaml  # noqa: E402
 from apriltag_nav.mobile_controller import MobileController  # noqa: E402
 
 CFG0 = yaml.safe_load(open(os.path.join(WS, 'config', 'robot.yaml')))
+# This check (and the ones that import its plant) drives GENERIC sequencing on
+# its own small map with the pre-2026-12-29 numbering, where every tag stops on
+# the general columns (500-series on the crosshair, FWD / REV for the rest).
+# The per-tag table robot.yaml carries for the new tag layout would move the
+# stop of its tags 501 / 505 / 109, so it is emptied here; the table itself is
+# exercised by check_stop_columns.py against the new map.
+CFG0['robot']['stop_offset_by_tag'] = {}
 CFG0['robot']['predictive_centering']['record_alignment_result'] = False
 CFG0['robot']['predictive_centering']['enabled'] = False
 FX, FY, CX, CY, Z = 750.0, 750.0, 638.2, 353.0, 0.302

@@ -2,8 +2,8 @@
 # scripts/generate_calibration_artifacts.py (lift 0 mm, view 0.50 m)
 # — do not hand-edit; re-run the generator.
 #
-# THIS IS NOT A CALIBRATION. One path tag (141), one ref tag
-# (3), 6 different CAMERA YAWS spanning 355°. The base never
+# THIS IS NOT A CALIBRATION. One path tag (122), one ref tag
+# (0), 6 different CAMERA YAWS spanning 355°. The base never
 # moves, so front_cam's view of the tag is identical every time
 # and cancels; only the ARM side varies.
 #
@@ -12,7 +12,7 @@
 #   radius ~0 but the normal session shows a large absolute
 #   error                        -> FRONT_CAM (T_mb2fc) is wrong
 #
-# ⚠️ Park the base ON tag 141 and leave it there. Do NOT reorder
+# ⚠️ Park the base ON tag 122 and leave it there. Do NOT reorder
 # the entries and do NOT let a TASK/GOTO move the base midway —
 # a moved base breaks the common factor the whole method rests
 # on. Run with ref_tags_path = config/reference_tags_plate2.yaml.
@@ -22,28 +22,28 @@ defaults:
   align_required: true
 
 plan:
-  - path_tag_id: 141    # E y +0.650 | YAW SWEEP 1/6 | cam yaw 0° | flange 1.160 m
-    ref_tag_id: 3
+  - path_tag_id: 122    # D y -0.700 | YAW SWEEP 1/6 | cam yaw 0° | flange 1.267 m
+    ref_tag_id: 0
     yaw_sweep_deg: 0   # analysis marker; the orchestrator ignores it
-    arm_view_tcp_mm_deg: [337.5, 959.7, 85.1, 180.0, 0.4, 88.5]
+    arm_view_tcp_mm_deg: [-374.8, 1052.6, 85.1, 180.0, 0.4, -91.5]
     # START HERE — park the base on this tag and do not move it
-  - path_tag_id: 141    # E y +0.650 | YAW SWEEP 2/6 | cam yaw 45° | flange 0.743 m
-    ref_tag_id: 3
-    yaw_sweep_deg: 45   # analysis marker; the orchestrator ignores it
-    arm_view_tcp_mm_deg: [211.4, 737.5, 85.1, 180.0, 0.4, 43.5]
-  - path_tag_id: 141    # E y +0.650 | YAW SWEEP 3/6 | cam yaw 85° | flange 0.518 m
-    ref_tag_id: 3
-    yaw_sweep_deg: 85   # analysis marker; the orchestrator ignores it
-    arm_view_tcp_mm_deg: [-5.8, 667.2, 85.1, 180.0, 0.4, 3.5]
-  - path_tag_id: 141    # E y +0.650 | YAW SWEEP 4/6 | cam yaw 130° | flange 0.770 m
-    ref_tag_id: 3
-    yaw_sweep_deg: 130   # analysis marker; the orchestrator ignores it
-    arm_view_tcp_mm_deg: [-238.2, 773.5, 85.1, 180.0, 0.4, -41.5]
-  - path_tag_id: 141    # E y +0.650 | YAW SWEEP 5/6 | cam yaw 170° | flange 1.142 m
-    ref_tag_id: 3
-    yaw_sweep_deg: 170   # analysis marker; the orchestrator ignores it
-    arm_view_tcp_mm_deg: [-327.1, 983.7, 85.1, 180.0, 0.4, -81.5]
-  - path_tag_id: 141    # E y +0.650 | YAW SWEEP 6/6 | cam yaw 355° | flange 1.202 m
-    ref_tag_id: 3
+  - path_tag_id: 122    # D y -0.700 | YAW SWEEP 2/6 | cam yaw 185° | flange 1.103 m
+    ref_tag_id: 0
+    yaw_sweep_deg: 185   # analysis marker; the orchestrator ignores it
+    arm_view_tcp_mm_deg: [282.8, 941.6, 85.1, 180.0, 0.4, 83.5]
+  - path_tag_id: 122    # D y -0.700 | YAW SWEEP 3/6 | cam yaw 230° | flange 0.685 m
+    ref_tag_id: 0
+    yaw_sweep_deg: 230   # analysis marker; the orchestrator ignores it
+    arm_view_tcp_mm_deg: [137.8, 731.3, 85.1, 180.0, 0.4, 38.5]
+  - path_tag_id: 122    # D y -0.700 | YAW SWEEP 4/6 | cam yaw 270° | flange 0.535 m
+    ref_tag_id: 0
+    yaw_sweep_deg: 270   # analysis marker; the orchestrator ignores it
+    arm_view_tcp_mm_deg: [-84.7, 680.2, 85.1, 180.0, 0.4, -1.5]
+  - path_tag_id: 122    # D y -0.700 | YAW SWEEP 5/6 | cam yaw 315° | flange 0.856 m
+    ref_tag_id: 0
+    yaw_sweep_deg: 315   # analysis marker; the orchestrator ignores it
+    arm_view_tcp_mm_deg: [-306.9, 806.3, 85.1, 180.0, 0.4, -46.5]
+  - path_tag_id: 122    # D y -0.700 | YAW SWEEP 6/6 | cam yaw 355° | flange 1.226 m
+    ref_tag_id: 0
     yaw_sweep_deg: 355   # analysis marker; the orchestrator ignores it
-    arm_view_tcp_mm_deg: [339.8, 988.7, 85.1, 180.0, 0.4, 93.5]
+    arm_view_tcp_mm_deg: [-377.2, 1023.6, 85.1, 180.0, 0.4, -86.5]

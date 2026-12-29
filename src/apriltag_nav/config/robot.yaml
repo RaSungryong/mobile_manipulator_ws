@@ -187,12 +187,13 @@ robot:
   #   * a floor tag located through the front_cam chain therefore lands at
   #     z = +tag_thickness in the mb frame, not 0.
   #   * robot_sim renders floor tags at floor + tag_thickness.
-  # ⚠️ The plates of the NEW tag layout are 3 mm thick (user, 2026-12-28).
-  # On the day they are laid: tag_thickness 0.003 AND
+  # 2026-12-29: 0.003 — the plates of the NEW tag layout are 3 mm thick
+  # (user, 2026-12-28), set together with
   # robot_camera.ground_plane.front_cam.height_m 0.300 (the lens stays
-  # 0.303 above the floor, so T_mb2fc does not change; tf_chain_tool.py
-  # check must still pass). Not before: the tags on the floor are 1 mm.
-  tag_thickness: 0.001
+  # 0.303 above the floor, so T_mb2fc does not change). It was 0.001 /
+  # 0.302 for the 1 mm tags of the old layout. 0.300 is arithmetic, not a
+  # new fit.
+  tag_thickness: 0.003
 
   # Wall Distance Safety (meters)
   # Robot's right side is always facing the wall
@@ -352,6 +353,18 @@ robot:
   aim_max_deg: 9.0
   aim_min_deg: 0.3               # smaller aims are skipped (< 1 mm over 0.18 m)
   aim_min_horizon_m: 0.08        # no aim when the tag first appears closer than this
+  # LAUNCH AIM (2026-12-29, D-30; NOT YET DRIVEN). The arrival aim only acts over the last 0.12-0.2 m of a
+  # hop, so it cannot take out a lateral step of more than ~20 mm between two tags' lines - and in reverse its
+  # capped pivot swings the lens off the tag. When the map says the target tag's line is beside the start
+  # tag's (plus what the start tag shows of the base's own offset) by min_offset_mm or more, the base pivots
+  # AT THE LAUNCH to point its travel at the target's stop pose (at most max_deg, and the plate-wall cap) and
+  # the hop holds that heading; the arrival aim and align finish as usual. Today that is 504 <-> 109 only
+  # (zone B pivot 35 mm west of the lane line: 2.6 deg over 0.78 m) and a base left beside its start tag.
+  # Below the threshold nothing is measured and nothing changes. enabled: false = the old behaviour.
+  launch_aim:
+    enabled: true
+    min_offset_mm: 15.0
+    max_deg: 5.0
   aim_wall_dist_m: 0.45          # = wall_dist_work_zone: lane centre to the plate face
   aim_wall_margin_m: 0.03
   aim_wall_side: right           # the plate is on the robot's RIGHT on every lane (arm side); 'left' / 'both'
@@ -828,19 +841,29 @@ robot:
   # (stop_columns.rest_fore_m: px -> m with fx 750.24, or
   # `front_cam_fx_px` here if the camera's fx ever changes).
   #
-  # ⚠️ EMPTY for the tag layout that is on the floor today. Fill it ONLY on
-  # the day the tags are re-laid and map.yaml is swapped — a value entered
-  # before that parks the base that far from its stop pose. The values of
-  # the new layout (docs/discussions/tag_layout_revision/07_new_layout_tags
-  # .csv, column stop_offset_px; the ready-made block is in
-  # config/map_new_layout.yaml's header):
-  #   {109: 250, 500: 13, 501: 75, 502: 75, 503: 75, 504: 75, 505: 405,
-  #    506: 75, 507: 405, 590: 518}
-  # (tools/make_new_layout_map.py prints it; the layout documents quote
-  # 247 / 74 / 400 / 511 from a rounder 2469 px/m — up to 2.6 mm short.)
+  # FILLED 2026-12-29 with the new layout's values (map.yaml swapped the
+  # same day; the user had removed every old tag). {} = the old behaviour
+  # (500-series on the crosshair, FWD / REV for the rest) — only right for
+  # config/map_layout_before_20261229.yaml. Source: docs/discussions/
+  # tag_layout_revision/07_new_layout_tags.csv, column stop_offset_px;
+  # tools/make_new_layout_map.py prints the block (the layout documents
+  # quote 247 / 74 / 400 / 511 from a rounder 2469 px/m — up to 2.6 mm short).
   # 590 is the DOCK: a stop-pose node on tag 500 (map.yaml `view_tag: 500`),
-  # the tag resting 207 mm ahead of the lens.
-  stop_offset_by_tag: {}
+  # design = the tag resting 207 mm ahead of the lens. ⚠️ The charger stands
+  # where it stood for the old layout, so once tag 500 is laid 590's value
+  # is to be the px READ at the dock (UI offset x [mm] * 2.501), not 518.
+  # 2026-12-29 (D-28 / D-29): 500: 13 -> 25 (10 mm). Tag 500's plate lies with its east edge on the top-strip seam
+  # (measured: the tag is at x -1.165, 10 mm WEST of the design -1.155), so with 25 px the zone B pivot is made at
+  # base x -1.725, 15 mm west of the lane line — on purpose: every px here is 0.4 mm more room between the caster
+  # and the plate (centre line to plate edge = column + 17.7 mm; it touched at ~21 mm) and 0.4 mm more to take
+  # out after the pivot. 590: 518 -> 497 (the charger was re-placed; 198.7 mm READ at the dock, 10 mm of image
+  # beyond the tag instead of 2-3).
+  # 2026-12-29 (D-30, user): 500: 25 -> 75 — tag 500 stops and pivots on the same +30 mm line as the other entry
+  # tags. With the tag at x -1.165 that puts the zone B pivot at base x -1.745, 35 mm west of the lane line, and
+  # the B exit tag 504 is laid on that x too (map.yaml 504 x -1.745), so both pivot directions turn on one spot:
+  # caster centre line to tag 500's plate 47.7 mm both ways (it was 12.7 mm for 504 -> 500 on the lane line).
+  # Cost: 35 mm of lateral between 504 and the lane tags, taken out by the aim on the 504 <-> 109 hop.
+  stop_offset_by_tag: {109: 250, 500: 75, 501: 75, 502: 75, 503: 75, 504: 75, 505: 405, 506: 75, 507: 405, 590: 497}
   # A hop into / out of a stop-pose node (the dock) ends, as a failure, this
   # far past its odom distance when the tag has left the view — the charger
   # is behind the base there, so it must not crawl on to the watchdog.
@@ -1016,7 +1039,7 @@ navifra:
                                 # true re-arms it.
     return_after_task: true     # after a TASK completes (not after a GOTO)
     return_after_goto: false    # GOTO is positioning, not work — leave it where it stops
-    dock_tag: 500               # = TaskManager.START_TAG; arrival = docked
+    dock_tag: 590               # the dock = stop-pose node 590 on tag 500 (2026-12-29; 500 for the old layout); arrival = docked
     dock_reverse_m: 0.0         # extra reverse push after arriving, if the contacts need it
     # UNDOCK (operator, and the 85 % stop) does NOT move the base since
     # 2026-10-06 (user: "undock 할때도 위치는 이동하지 말고 충전명령을 false
@@ -1081,10 +1104,9 @@ task_flow:
   # next task assume the lift starts at the origin.
   lift_home_on_finish: true
   # Map node `TASK go_home` drives to (the dock). Absent / null = 500, the
-  # dock tag of the layout on the floor today. In the NEW tag layout the dock
-  # is the stop-pose node 590 on tag 500 (config/map_new_layout.yaml): set
-  # this AND navifra.charging.dock_tag to 590 on the day the map is swapped.
-  home_tag: null
+  # dock tag of the OLD layout. Since 2026-12-29 (new tag layout): the
+  # stop-pose node 590 on tag 500, same value as navifra.charging.dock_tag.
+  home_tag: 590
 
 # lifter_node — the ONLY thing in apriltag_nav that commands the lift.
 # Everything else reads /lifter/state (or NavifraDevices.lift_position,
@@ -1325,7 +1347,7 @@ robot_camera:
       enabled: true
       roll_deg: 1.406
       pitch_deg: -0.323
-      height_m: 0.302
+      height_m: 0.300   # 0.302 until 2026-12-29 (1 mm tags); the new plates are 3 mm, lens 0.303 above the floor as before
       yaw_deg: -0.38
     side_cam: null
     hand_cam: null
@@ -1356,6 +1378,12 @@ robot_camera:
     side_cam:  1
     hand_cam:  1
   overlay_hz: 10.0
+  # front_cam overlay: one thin dashed full-height guide per distinct column
+  # of robot.stop_offset_by_tag, drawn ALWAYS (tag in view or not), labelled
+  # at the top — the line a tag's centre rests on at its stop pose, to lay a
+  # tag against (user, 2026-12-29). false = only the short solid line on a
+  # tag in view (2026-12-24).
+  overlay_stop_guides: true
 
   # Per-camera on/off for the detectors, and the persistent default for each
   # camera. This controls robot_camera_node only; the driver that publishes

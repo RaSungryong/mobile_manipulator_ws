@@ -179,6 +179,24 @@ class MobileController:
             'aim_body_half_width_m', float(self.cfg['robot'].get('width', 0.70)) / 2.0))
         self.aim_drive_speed = float(self.cfg['robot'].get('aim_drive_speed', 0.02))
         self.aim_measure_frames = max(1, int(self.cfg['robot'].get('aim_measure_frames', 5)))
+        # ---- LAUNCH AIM (2026-12-29, robot.yaml robot.launch_aim) ----
+        # The arrival aim above can only act once the target tag is in view,
+        # i.e. over the last 0.12-0.2 m of a hop: a lateral step of more
+        # than ~20 mm between the line the base starts on and the target
+        # tag's line asks it for more than aim_max_deg, and the capped
+        # pivot swings the lens (0.55 m lever) off a tag that is already
+        # off-centre - the tag is lost (plant, 504 -> 109 with the zone B
+        # pivot 35 mm west of the lane line, D-30). When the MAP says the two
+        # tags' lines are apart (plus what the start tag shows of the base's
+        # own offset), the base is pivoted AT THE LAUNCH so that its
+        # direction of travel points at the target's stop pose, and the hop
+        # holds that heading; the arrival aim and align then finish as
+        # usual. Below min_offset_mm nothing is done and nothing is measured
+        # - every hop between tags on one line is bit for bit as before.
+        la = self.cfg['robot'].get('launch_aim', {}) or {}
+        self.launch_aim_enabled = bool(la.get('enabled', False))
+        self.launch_aim_min_m = float(la.get('min_offset_mm', 15.0)) / 1000.0
+        self.launch_aim_max_deg = float(la.get('max_deg', 5.0))
         self.aim_heading_gain = float(self.cfg['robot'].get('aim_heading_gain', 1.0))
         self._aim = None            # active aim (see _aim_at_stop_pose)
         # Re-seat before a forward hop that starts from a REVERSE arrival
@@ -1607,6 +1625,88 @@ class MobileController:
         e_base = e_lens - cam * math.sin(th)
         return {'b': -e_base, 'dist': dist, 'dpsi': dpsi, 'f': f}
 
+    def _launch_aim(self, start_id, target_id, direction, start_info, target_info,
+                    total_distance):
+        """LAUNCH AIM (see __init__): pivot at the start of a straight hop so
+        that the direction of travel points from the base centre at the
+        target's stop pose, when the base is more than launch_aim_min_m
+        beside the target tag's line. That offset is  (base right of the
+        START tag's line, from the tag in view)  minus  (the target tag's
+        line right of the start tag's line, from the map; lanes are
+        axis-aligned, the laying angles of the two tags are ignored - a few
+        mm, the arrival aim's job).
+        Returns the edge angle (deg, relative to the start tag) the hop is
+        to hold, 0.0 when no launch aim is made, None when the pivot failed
+        or the move was preempted."""
+        if (not self.launch_aim_enabled or self.steer_mode != 'aim_and_drive'
+                or self._reseat_active or start_id not in self.detected_tags
+                or start_id in self._view_tag or target_id in self._view_tag
+                or self._is_temp_missing_tag(start_id) or self._is_temp_missing_tag(target_id)):
+            return 0.0
+        move_dir_sign = -1.0 if 'backward' in direction else 1.0
+        dx = float(target_info['x']) - float(start_info['x'])
+        dy = float(target_info['y']) - float(start_info['y'])
+        # body heading = the world axis nearest the direction the hop moves
+        # in (reversed for a backward hop); right of it = heading turned -90
+        if abs(dx) >= abs(dy):
+            hx, hy = move_dir_sign * math.copysign(1.0, dx), 0.0
+        else:
+            hx, hy = 0.0, move_dir_sign * math.copysign(1.0, dy)
+        step_right = dx * hy - dy * hx          # target line right of the start line (m)
+        cam = self.camera_offset
+
+        def base_right_of_start_line(v):
+            edge = v['edge_deg'] if 'edge_deg' in v else tag_edge_angle_deg(v['corners'])
+            th = math.radians(edge)
+            e_lens = float(v.get('y', 0.0)) * math.cos(th) - float(v.get('x', 0.0)) * math.sin(th)
+            return -(e_lens - cam * math.sin(th))
+
+        live = self._tag_view(start_id) or self.detected_tags[start_id]
+        if abs(base_right_of_start_line(live) - step_right) < self.launch_aim_min_m:
+            return 0.0
+        # worth a pivot: decide at rest, on a median view of the start tag
+        rate = rospy.Rate(20)
+        self.stop()
+        settle_s = self.stop_latency_s + float(self.cfg['robot'].get('align_settle_s', 0.3))
+        t_end = rospy.Time.now() + rospy.Duration(settle_s)
+        while rospy.Time.now() < t_end and not rospy.is_shutdown():
+            if self.stop_requested:
+                return None
+            rate.sleep()
+        m = self._measure_tag_at_rest(start_id, self.aim_measure_frames, rate)
+        if m is None:
+            rospy.logwarn("[LaunchAim] start tag %s not seen at rest - no launch aim", start_id)
+            return 0.0
+        b = base_right_of_start_line(m) - step_right        # base right of the TARGET's line
+        if abs(b) < self.launch_aim_min_m:
+            return 0.0
+        dpsi = math.atan2(move_dir_sign * b, max(float(total_distance), 0.05))
+        if self.aim_wall_side == 'right':
+            b_wall = b
+        elif self.aim_wall_side == 'left':
+            b_wall = -b
+        else:
+            b_wall = abs(b)
+        cap_wall = self._aim_wall_cap_rad(b_wall)
+        cap = min(math.radians(self.launch_aim_max_deg), cap_wall)
+        limited = abs(dpsi) > cap
+        dpsi_c = math.copysign(min(abs(dpsi), cap), dpsi)
+        target_deg = m['edge_deg'] + math.degrees(dpsi_c)
+        rospy.loginfo(
+            "[LaunchAim] %s -> %s: base %+.1f mm beside the target's line (map step %+.1f mm, "
+            "start tag view %+.1f mm), %.3f m to go -> aim %+.2f deg (cap %.2f: wall %.2f, max "
+            "%.1f)%s; holding edge %+.2f deg",
+            start_id, target_id, b * 1000.0, step_right * 1000.0,
+            (b + step_right) * 1000.0, total_distance, math.degrees(dpsi), math.degrees(cap),
+            math.degrees(cap_wall), self.launch_aim_max_deg, " - LIMITED" if limited else "",
+            target_deg)
+        if abs(dpsi_c) < math.radians(self.aim_min_deg):
+            return 0.0
+        if not self._align_to_tag_continuous(start_id, target_deg=target_deg, record=False):
+            rospy.logwarn("[LaunchAim] pivot to %+.2f deg failed", target_deg)
+            return None
+        return float(target_deg)
+
     def _aim_at_stop_pose(self, target_id, direction, rate):
         """aim_and_drive, step 1 (2026-09-08): the base has just seen its
         target tag. Stop, settle, measure the tag at rest, and pivot so the
@@ -2361,6 +2461,14 @@ class MobileController:
             total_distance = self._odom_distance_for_hop(
                 math.hypot(dx, dy), direction, current_id, target_id)
 
+            # LAUNCH AIM: the two tags' lines are apart (or the base stands
+            # beside its start tag's line) by more than the arrival aim can
+            # take out - point the travel at the target's stop pose now.
+            launch_aim_deg = self._launch_aim(current_id, target_id, direction,
+                                              start_info, target_info, total_distance)
+            if launch_aim_deg is None:
+                return False
+
             # What a later command needs to find its way back onto a tag if
             # this hop is interrupted between the two (see __init__, blind
             # recovery): kept when the drive fails, dropped when it arrives.
@@ -2380,6 +2488,7 @@ class MobileController:
                 total_distance=total_distance,
                 start_id=current_id,
                 via=via,
+                launch_aim_deg=launch_aim_deg,
                 **pp_kw
             )
 
@@ -3296,7 +3405,8 @@ class MobileController:
         return min(target, self._fa_v0) if self._fa_v0 > 0 else target
 
     def execute_pure_pursuit(self, target_id, direction, total_distance=1.0,
-                             start_id=None, via=False, max_overrun_m=None):
+                             start_id=None, via=False, max_overrun_m=None,
+                             launch_aim_deg=0.0):
         """
         Moves towards target_id using Pure Pursuit logic.
         Speed is controlled purely by distance (odom-based), not tag detection.
@@ -3312,6 +3422,12 @@ class MobileController:
         failure, once the base is that far past `total_distance` with the
         target tag still not in view. None = the old behaviour (crawl at
         the floor speed until the watchdog).
+
+        `launch_aim_deg` (2026-12-29, _launch_aim): the edge angle the base
+        was pivoted to at the launch. The launch heading hold holds THAT
+        angle on the start tag (not 0), and it stays the heading target on
+        the target tag until the arrival aim (or the via decision) sets its
+        own. 0 = the old behaviour.
         """
 
         
@@ -3359,7 +3475,8 @@ class MobileController:
         self._line_plan = None
         self._plan_seen_ticks = 0
         self._aim = None
-        aim_target_deg = 0.0                 # heading the aim drive holds
+        launch_aim_deg = float(launch_aim_deg or 0.0)
+        aim_target_deg = launch_aim_deg      # heading the drive holds (the aim sets its own)
         self._via_arrival = None
         via = bool(via) and self.via_enabled and not self._reseat_active
         via_b = []                           # base-offset estimates on the move (m)
@@ -3715,9 +3832,11 @@ class MobileController:
                             self._final_approach = False   # base at rest: re-latch later
                             rate.sleep()
                             continue
-                        # not aimed (yet), or a via tag passed without an aim
-                        # (target 0): hold the heading square to the tag
-                        omega = -self.aim_heading_gain * math.radians(heading_pred_deg)
+                        # not aimed (yet): hold the launch heading (square to
+                        # the tag when there was no launch aim); a via tag
+                        # passed without an aim (target 0): square to the tag
+                        omega = -self.aim_heading_gain * math.radians(
+                            heading_pred_deg - aim_target_deg)
                     else:
                         # drive the straight line: hold the aim heading on the tag
                         omega = -self.aim_heading_gain * math.radians(
@@ -3938,6 +4057,8 @@ class MobileController:
                     yaw_err_deg = rv.get('edge_deg', tag_edge_angle_deg(rv['corners']))
                     if ref_tag == target_id:
                         yaw_err_deg -= aim_target_deg     # the aim drive holds THIS heading
+                    else:
+                        yaw_err_deg -= launch_aim_deg     # the launch aim's heading (0 without one)
                     launch_theta_ref = self.current_theta - math.radians(yaw_err_deg)
                     src = f'tag {ref_tag}'
                     # the steering law above already holds the heading on

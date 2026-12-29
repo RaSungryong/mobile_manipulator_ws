@@ -111,8 +111,18 @@ def main():
     c.map_mgr = Map({'x': -1.71, 'y': 1.05, 'zone': 'B', 'yaw': 0.58})
     check('CCW-laid tag -> larger theta (CCW +)', c.calculate_robot_pose(5)[2] > 90.0)
 
-    # ---- the real map.yaml ----
-    tags = yaml.safe_load(open(paths.MAP_PATH))['tags']
+    # ---- a real CALIBRATED map: the old layout's map.yaml (plate 1 calibrated
+    # 2026-09-28), kept as map_layout_before_20261229.yaml. The map in use
+    # since 2026-12-29 is the new layout's design values: no yaw until its
+    # tag map calibration has run.
+    import os
+    tags = yaml.safe_load(open(os.path.join(os.path.dirname(paths.MAP_PATH),
+                                            'map_layout_before_20261229.yaml')))['tags']
+    live = yaml.safe_load(open(paths.MAP_PATH))['tags']
+    n_yaw = sum(1 for v in live.values() if 'yaw' in v)
+    check('map.yaml in use: no tag carries z; yaw only on calibrated tags, each within 2 deg of an axis (%d today)'
+          % n_yaw, not any('z' in v for v in live.values())
+          and all(abs((v['yaw'] + 45) % 90 - 45) < 2.0 for v in live.values() if 'yaw' in v))
     calib_real = (yaml.safe_load(open(paths.CONFIG_PATH)).get('arm_calibration') or {})
     have = [t for t, v in tags.items() if 'yaw' in v]
     check('26 tags carry yaw', len(have) == 26 and sorted(have) == list(range(100, 126)), str(len(have)))

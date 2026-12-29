@@ -48,8 +48,27 @@ def section(title):
     print(title)
 
 
-with open(os.path.join(HERE, '..', 'config', 'map.yaml')) as f:
+# Sections 1-15 are written for the OLD tag layout (the accepted plan table
+# of 06_measurement_plan_kr.md, the 2026-12-11 records of tags 103-106): its
+# map is kept as map_layout_before_20261229.yaml, and its robot.yaml had no
+# per-tag stop columns. Section 16 checks the layout in use (map.yaml since
+# 2026-12-29) with the shipped table.
+import copy as _copy
+with open(os.path.join(HERE, '..', 'config', 'map_layout_before_20261229.yaml')) as f:
     MAP_TAGS = yaml.safe_load(f)['tags']
+with open(os.path.join(HERE, '..', 'config', 'robot.yaml')) as f:
+    OLD_ROBOT = _copy.deepcopy(yaml.safe_load(f))
+OLD_ROBOT['robot']['stop_offset_by_tag'] = {}
+_stop_for_tag = pl.stop_for_tag
+
+
+def _stop_for_tag_old_default(tag, map_tags=None, robot_yaml=None):
+    if robot_yaml is None and map_tags is MAP_TAGS:
+        robot_yaml = OLD_ROBOT
+    return _stop_for_tag(tag, map_tags, robot_yaml)
+
+
+pl.stop_for_tag = _stop_for_tag_old_default
 MODEL = sensor.SensorModel()
 TMP = tempfile.mkdtemp(prefix='plate_calib_check_')
 

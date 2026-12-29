@@ -112,7 +112,7 @@ except ImportError:
 from robot_msgs.msg import AprilTagDetection, AprilTagDetectionArray
 from apriltag_nav.paths import load_yaml_block as _load_yaml_block
 from apriltag_nav.paths import MAP_PATH
-from apriltag_nav.stop_columns import StopColumns, load_view_nodes, overlay_lines
+from apriltag_nav.stop_columns import StopColumns, load_view_nodes, overlay_lines, guide_lines
 
 
 _FONT = cv2.FONT_HERSHEY_SIMPLEX
@@ -166,11 +166,12 @@ class _CameraTagWorker:
                  tag_family, tag_size, bridge, driver_service, enabled,
                  quad_decimate=1.0, stop_columns=None, ground_plane=None,
                  detect_max_hz=None, detector_threads=1, overlay_hz=10.0,
-                 intrinsics_override=None, tag_lines=None):
+                 intrinsics_override=None, tag_lines=None, tag_guides=None):
         self.name = name
         # tag_id -> [(label, offset_px, kind)]: the per-tag stop lines the
         # overlay draws for a tag in view (navigation camera only).
         self.tag_lines = tag_lines
+        self.tag_guides = list(tag_guides) if tag_guides else None
         # Intrinsics override (2026-09-21, robot.yaml robot_camera.
         # intrinsics_override.<cam>): the frame is REMAPPED with its (K, D)
         # before detection and the detections are published in that
@@ -451,7 +452,7 @@ class _CameraTagWorker:
             draw_overlay(frame, detections, self.name, self.camera_params,
                          self.stop_columns,
                          ground_height=(self.ground.h if self.ground is not None else None),
-                         tag_lines=self.tag_lines),
+                         tag_lines=self.tag_lines, tag_guides=self.tag_guides),
             "bgr8")
         out_msg.header = src_header
         self.overlay_pub.publish(out_msg)
@@ -467,7 +468,7 @@ def _edge_angle_deg(corners):
 
 
 def draw_overlay(cv_img, detections, name, camera_params, stop_columns=None,
-                 ground_height=None, tag_lines=None):
+                 ground_height=None, tag_lines=None, tag_guides=None):
     """Annotated copy of the frame (2026-09-09 layout, user request):
 
     * crosshair on the calibrated principal point — with the ground-plane
@@ -492,6 +493,11 @@ def draw_overlay(cv_img, detections, name, camera_params, stop_columns=None,
       column, white for a stop-pose node on it (the dock). The tag is on
       its stop line when its centre marker sits on that short line; the
       dashed FWD / REV columns do not apply to such a tag.
+    * `tag_guides` [(label, offset_px, kind)] (2026-12-29, user: guide
+      lines like the REV line): one thin DASHED full-height line per
+      distinct column of the per-tag table, drawn ALWAYS — tag in view or
+      not — so a tag can be laid against it; labelled at the top
+      (`501-504, 506 stop +30 mm`), same two colours as the short lines.
     No pixel numbers anywhere. `stop_columns` is {'FWD': px, 'REV': px,
     'REV_skip': 'lo-hi, ...'} from the calibrated cx, exactly as
     mobile_controller computes `target_x = cx + offset`.
@@ -535,6 +541,28 @@ def draw_overlay(cv_img, detections, name, camera_params, stop_columns=None,
             tx = col + 8 if col + 8 + tw <= w - 4 else max(4, col - 8 - tw)
             cv2.putText(img, text, (tx, h - 14 - row * 24), _FONT, 0.6,
                         colour, 2)
+
+    # Per-tag stop columns as standing guides: thinner and shorter-dashed
+    # than the FWD / REV columns so the two kinds read differently; each
+    # label on a dark box, staggered down from the top (below the black
+    # band a rectified frame has there; the bottom rows belong to FWD / REV).
+    guide_labels = []
+    for row, (label, off, kind) in enumerate(tag_guides or ()):
+        col = int(round(cx_cal + float(off)))
+        if not 2 <= col <= w - 3:
+            continue
+        colour = _STOP_NODE if kind == 'node' else _STOP_TAG
+        for y0 in range(0, h, 18):
+            cv2.line(img, (col, y0), (col, min(h, y0 + 8)), (0, 0, 0), 4)
+            cv2.line(img, (col, y0), (col, min(h, y0 + 8)), colour, 2)
+        guide_labels.append((row, col, colour,
+                             f"{label} stop {float(off) * z_ref / fx * 1000.0:+.0f} mm"))
+    for row, col, colour, text in guide_labels:        # after ALL lines: no line through a label
+        (tw, th), base = cv2.getTextSize(text, _FONT, 0.55, 2)
+        gx = col + 8 if col + 8 + tw <= w - 4 else max(4, col - 8 - tw)
+        gy = 46 + row * 24
+        cv2.rectangle(img, (gx - 3, gy - th - 4), (gx + tw + 3, gy + base + 1), (0, 0, 0), -1)
+        cv2.putText(img, text, (gx, gy), _FONT, 0.55, colour, 2)
 
     y_text = 34
     for d in detections:
@@ -633,12 +661,18 @@ class RobotCameraNode:
         # Per-tag stop lines: the same rule object mobile_controller stops
         # on (apriltag_nav.stop_columns) + the stop-pose nodes of map.yaml.
         columns = StopColumns(robot_cfg)
-        _n2t, tag_to_nodes, map_problems = load_view_nodes(MAP_PATH)
+        node_to_tag, tag_to_nodes, map_problems = load_view_nodes(MAP_PATH)
         for msg in columns.problems + map_problems:
             rospy.logwarn(f"[RobotCamera] stop columns: {msg}")
 
         def nav_tag_lines(tag_id):
             return overlay_lines(columns, tag_to_nodes, tag_id)
+
+        # Standing guides, one per distinct column of the table (user,
+        # 2026-12-29); robot_camera.overlay_stop_guides false = only the
+        # short line on a tag in view, as on 2026-12-24.
+        nav_tag_guides = (guide_lines(columns, node_to_tag)
+                          if cam_cfg.get('overlay_stop_guides', True) else [])
 
         bridge = CvBridge()
 
@@ -670,7 +704,8 @@ class RobotCameraNode:
                 detector_threads=threads_cfg.get(name, 1),
                 overlay_hz=overlay_hz,
                 intrinsics_override=IntrinsicsOverride.from_dict(name, intr_cfg.get(name)),
-                tag_lines=(nav_tag_lines if name == 'front_cam' else None))
+                tag_lines=(nav_tag_lines if name == 'front_cam' else None),
+                tag_guides=(nav_tag_guides if name == 'front_cam' else None))
 
         active = [n for n, w in self.workers.items() if w.enabled]
         if not active:

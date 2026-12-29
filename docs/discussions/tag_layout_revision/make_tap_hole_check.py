@@ -52,7 +52,7 @@ STRIPS = {k: (a + STRIP_SHIFT[k], b + STRIP_SHIFT[k]) for k, (a, b) in STRIPS_DR
 SIDE_Y = (-3453.0, 2497.0)
 # D-22 (user, 2026-12-24): the top strip - plates AND the frame under them - is moved 30 mm east on site.
 TOP_X_DRAWN = (-2710.0, 6400.0)
-TOP_SHIFT = 30.0
+TOP_SHIFT = 15.0            # measured 2026-12-29 (D-29): the top strip lies 15 mm east of the drawing, not the 30 mm of D-22
 TOP_X = (TOP_X_DRAWN[0] + TOP_SHIFT, TOP_X_DRAWN[1] + TOP_SHIFT)
 TOP_Y = (2497.0, 3747.0)
 

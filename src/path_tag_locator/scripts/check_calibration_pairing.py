@@ -60,10 +60,14 @@ def pairing(tags, robot_yaml):
 
 def main():
     robot = load(os.path.join(NAV, 'config', 'robot.yaml'))
-    old = load(os.path.join(NAV, 'config', 'map.yaml'))['tags']
-    got = pairing(old, robot)
+    # "the map on the floor" of 2026-12-29 morning = the OLD layout, kept as
+    # map_layout_before_20261229.yaml, with a robot.yaml without per-tag columns
+    old = load(os.path.join(NAV, 'config', 'map_layout_before_20261229.yaml'))['tags']
+    old_robot = copy.deepcopy(robot)
+    old_robot['robot']['stop_offset_by_tag'] = {}
+    got = pairing(old, old_robot)
     bad = {t: (r, GA.LEGACY_REF_OF_TAG.get(t)) for t, r in got.items() if GA.LEGACY_REF_OF_TAG.get(t) != r}
-    check('A the map on the floor: nearest-to-the-stop pairing = the 2026-09-08 id-range table for all %d WORK tags'
+    check('A the old layout: nearest-to-the-stop pairing = the 2026-09-08 id-range table for all %d WORK tags'
           % len(got), len(got) >= 26 and not bad, str(bad))
 
     new_map = os.path.join(NAV, 'config', 'map_new_layout.yaml')
@@ -84,6 +88,12 @@ def main():
     check('B2 ... tag 109 (its own stop column, stop y +2.25) pairs with cross tag 2 like 106-108',
           got.get(109) == 2 and got.get(106) == 2 and got.get(105) == 1)
 
+    def _tracked_state():
+        return subprocess.run(['git', '-C', WS, 'status', '--porcelain', 'src/path_tag_locator/config',
+                               'docs/all_tags_position.csv'], capture_output=True, text=True).stdout.strip() + '|' + \
+            subprocess.run(['git', '-C', WS, 'diff', '--stat', '--', 'src/path_tag_locator/config',
+                            'docs/all_tags_position.csv'], capture_output=True, text=True).stdout.strip()
+    state_before = _tracked_state()
     d = tempfile.mkdtemp(prefix='calib_plan_new_')
     rp = os.path.join(d, 'robot.yaml')
     with open(rp, 'w') as f:
@@ -115,9 +125,8 @@ def main():
         s109 = rows[109]
         check('B7 ... tag 109\'s seed is computed from its real stop pose (stop y +2250, not +2350)',
               abs(float(s109['stop_y_mm']) - 2250.0) < 0.5, s109['stop_y_mm'])
-    untouched = subprocess.run(['git', '-C', WS, 'status', '--porcelain', 'src/path_tag_locator/config',
-                                'docs/all_tags_position.csv'], capture_output=True, text=True).stdout.strip()
-    check('B8 nothing under path_tag_locator/config or docs/all_tags_position.csv was written', untouched == '', untouched)
+    check('B8 nothing under path_tag_locator/config or docs/all_tags_position.csv was written by that run',
+          _tracked_state() == state_before)
 
     try:
         GA.ref_for_stop('B', 0.6)

@@ -5,8 +5,9 @@
 # - WORK tags are DESIGN positions; no calibrated x / y / yaw yet.
 # - stop_fore_m: the tag rests this far AHEAD of the 0.55 m lens position at its stop pose - it needs the
 #   per-tag stop column in mobile_controller before this map can be driven (07_apply_plan_kr.md step 2).
-# - tag 500 is the zone B entry tag AND the dock tag (D-20): the dock pose is (-1.912, 3.02), where the tag
-#   rests 207 mm ahead of the lens (+511 px). One tag, two stop poses: code needed.
+# - tag 500 is the zone B entry tag AND the dock tag (D-20): the dock pose is (-1.914, 3.02), where the tag
+#   rests 198.7 mm ahead of the lens (497 px, measured). One tag, two stop poses (node 590).
+# - the zone B pivot (tags 500 / 504) is 35 mm WEST of the lane line (D-30): tag 504 x -1.745, lane tags -1.710.
 # - corridor tags 400-405 and tag 500: PROVISIONAL x until the top-strip seams are measured (V-01).
 # Frame: origin = centre of plate 1, +x east, +y north, metres. Tag positions, not stop poses.
 tags:
@@ -237,11 +238,11 @@ tags:
     type: MOVE
     zone: A
   500:
-    x: -1.155
+    x: -1.165
     y: 3.02
     type: PIVOT
     zone: A
-    stop_fore_m: 0.005
+    stop_fore_m: 0.030
   501:
     x: 2.29
     y: 3.02
@@ -261,7 +262,7 @@ tags:
     zone: A
     stop_fore_m: 0.030
   504:
-    x: -1.71
+    x: -1.745
     y: 3.61
     type: PIVOT
     zone: B

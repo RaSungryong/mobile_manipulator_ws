@@ -103,7 +103,10 @@ def main():
     lane_rows = [r for r in rows if r['kind'] == 'lane']
     assert len(rows) == 53 and len(lane_rows) == 43, (len(rows), len(lane_rows))
     # every lane tag sits the same distance from its own plate's face
-    assert {r['across_to_centre_mm'] for r in lane_rows} == {'460'}, {r['across_to_centre_mm'] for r in lane_rows}
+    # every lane-oriented tag is 460 mm from its plate's side face, except the B exit tag 504 (D-30: on the
+    # zone B pivot's x, 35 mm west of the lane line)
+    assert {r['across_to_centre_mm'] for r in lane_rows if int(r['id']) != 504} == {'460'}
+    assert {r['across_to_centre_mm'] for r in lane_rows if int(r['id']) == 504} == {'495'}
     assert {r['across_to_centre_mm'] for r in rows if r['kind'] == 'corridor'} == {'520'}
     print('wrote %s: %d tags (%d lane-oriented at 460 mm from a plate face, %d corridor-oriented at 520 mm)'
           % (os.path.basename(OUT), len(rows), len(lane_rows), len(rows) - len(lane_rows)))

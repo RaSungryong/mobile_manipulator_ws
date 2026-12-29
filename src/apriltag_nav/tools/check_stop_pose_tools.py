@@ -86,8 +86,17 @@ def load(p):
         return yaml.safe_load(f)
 
 
-ROBOT = load(paths.CONFIG_PATH)
-OLD_MAP = load(paths.MAP_PATH)['tags']
+# ROBOT / OLD_MAP = the OLD tag layout's pair: its map (kept as
+# map_layout_before_20261229.yaml) and a robot.yaml without per-tag stop
+# columns on 1 mm tags. SHIPPED = the files in use (the new layout since
+# 2026-12-29).
+SHIPPED = load(paths.CONFIG_PATH)
+ROBOT = copy.deepcopy(SHIPPED)
+ROBOT['robot']['stop_offset_by_tag'] = {}
+ROBOT['robot']['tag_thickness'] = 0.001
+ROBOT['robot_camera']['ground_plane']['front_cam']['height_m'] = 0.302
+OLD_MAP_PATH = os.path.join(PKG, 'config', 'map_layout_before_20261229.yaml')
+OLD_MAP = load(OLD_MAP_PATH)['tags']
 NEW_MAP_PATH = os.path.join(PKG, 'config', 'map_new_layout.yaml')
 NEW_MAP = load(NEW_MAP_PATH)['tags']
 HEAD = {'A': 0.0, 'DOCK': 0.0, 'B': 90.0, 'D': 90.0, 'C': -90.0, 'E': -90.0}
@@ -143,20 +152,24 @@ def main():
                       and 100 <= int(t) <= 199)
 
     # ---------------- 0. the helper ----------------
-    check('0a shipped robot.yaml: no tag rests away from the lens (rest_fore_m 0 for every tag)',
+    check('0a robot.yaml without the table: no tag rests away from the lens (rest_fore_m 0 for every tag)',
           all(rest_fore_m(ROBOT, t) == 0.0 for t in list(OLD_MAP) + list(NEW_MAP)))
-    check('0b re-lay day config: 109 rests 100 mm ahead, the dock node 207 mm, an ordinary work tag 0',
-          abs(rest_fore_m(newr, 109) - 0.100) < 3e-4 and abs(rest_fore_m(newr, 590) - 0.207) < 3e-4
+    check('0a2 robot.yaml as shipped (new layout applied 2026-12-29) = the re-lay-day config: same table, '
+          'same px per metre', SHIPPED['robot']['stop_offset_by_tag'] == newr['robot']['stop_offset_by_tag']
+          and abs(px_per_m(SHIPPED) - px_per_m(newr)) < 1e-9 and abs(rest_fore_m(SHIPPED, 109) - 0.100) < 3e-4,
+          str(SHIPPED['robot']['stop_offset_by_tag']))
+    check('0b re-lay day config: 109 rests 100 mm ahead, the dock node where the generator puts it, an ordinary work tag 0',
+          abs(rest_fore_m(newr, 109) - 0.100) < 3e-4 and abs(rest_fore_m(newr, 590) - G.build()[3]) < 3e-4
           and rest_fore_m(newr, 105) == 0.0,
           '109 %.4f  590 %.4f  (%.1f px/m)' % (rest_fore_m(newr, 109), rest_fore_m(newr, 590), px_per_m(newr)))
 
     # ---------------- 1. map_stop_poses.py ----------------
     noyaw = copy.deepcopy(ROBOT)
     noyaw['robot']['robot_pose_use_tag_yaw'] = False
-    got = run_map_stop_poses(paths.MAP_PATH, noyaw, '100-599')
+    got = run_map_stop_poses(OLD_MAP_PATH, noyaw, '100-599')
     want = {t: old_rule(OLD_MAP[t]) for t in got}
     mm, t = worst(got, want, list(got))
-    check('1a map_stop_poses.py, shipped config, map on the floor: = tag - 0.55 m for all %d tags' % len(got),
+    check('1a map_stop_poses.py, old-layout config and map: = tag - 0.55 m for all %d tags' % len(got),
           mm < 0.06, 'worst %.3f mm (tag %d)' % (mm, t))
     got = run_map_stop_poses(NEW_MAP_PATH, newr, '100-599')
     mm, t = worst(got, D, work_new)
@@ -179,9 +192,9 @@ def main():
         RJ = None
         SKIPPED.append('retarget_joint_paths (%s: %s)' % (type(e).__name__, e))
     if RJ is not None:
-        got = RJ.stop_poses_from_map(paths.MAP_PATH, noyaw)
+        got = RJ.stop_poses_from_map(OLD_MAP_PATH, noyaw)
         mm, t = worst(got, {k: old_rule(OLD_MAP[k]) for k in got}, list(got))
-        check('2a retarget_joint_paths.stop_poses_from_map, shipped config: = tag - 0.55 m', mm < 1e-6,
+        check('2a retarget_joint_paths.stop_poses_from_map, old-layout config: = tag - 0.55 m', mm < 1e-6,
               'worst %.4f mm' % mm)
         got = RJ.stop_poses_from_map(NEW_MAP_PATH, newr)
         mm, t = worst(got, D, work_new)
@@ -197,7 +210,7 @@ def main():
         old = round((float(i['y']) * 1000 - h * 550.0) / 100.0) * 100.0
         if PL.stop_for_tag(t, OLD_MAP, ROBOT).stop_y != old:
             bad.append((t, PL.stop_for_tag(t, OLD_MAP, ROBOT).stop_y, old))
-    check('3a plate_calib stop_for_tag, shipped config, map on the floor: stop y of all %d work tags as before '
+    check('3a plate_calib stop_for_tag, old-layout config and map: stop y of all %d work tags as before '
           '(50 mm grid instead of 100)' % len(work_old), not bad, str(bad[:4]))
     bad = [(t, PL.stop_for_tag(t, NEW_MAP, newr).stop_y, D[t][1] * 1000) for t in work_new
            if abs(PL.stop_for_tag(t, NEW_MAP, newr).stop_y - D[t][1] * 1000) > 1e-6]
@@ -217,7 +230,7 @@ def main():
         GA._ROBOT_YAML = ROBOT
         bad = [t for t in work_old
                if math.hypot(*(a - b for a, b in zip(GA.stop_pose(OLD_MAP[t], t)[:2], old_rule(OLD_MAP[t])))) > 1e-9]
-        check('4a generate_calibration_artifacts.stop_pose, shipped config: = tag - 0.55 m', not bad, str(bad[:5]))
+        check('4a generate_calibration_artifacts.stop_pose, old-layout config: = tag - 0.55 m', not bad, str(bad[:5]))
         GA._ROBOT_YAML = newr
         got = {t: GA.stop_pose(NEW_MAP[t], t)[:2] for t in work_new}
         mm, t = worst(got, D, work_new)
@@ -246,8 +259,8 @@ def main():
             return -p.y, -p.x          # the message's (x, y) = (-world y, -world x)
         some = [t for t in work_old if t in (102, 106, 115, 122)] or work_old[:3]
         bad = [t for t in some
-               if math.hypot(*(a - b for a, b in zip(tc_pose(t, paths.MAP_PATH, ROBOT), old_rule(OLD_MAP[t])))) > 1e-9]
-        check('5a tip_check.design_stop_pose, shipped config: = tag - 0.55 m', not bad, str(bad))
+               if math.hypot(*(a - b for a, b in zip(tc_pose(t, OLD_MAP_PATH, ROBOT), old_rule(OLD_MAP[t])))) > 1e-9]
+        check('5a tip_check.design_stop_pose, old-layout config: = tag - 0.55 m', not bad, str(bad))
         got = {t: tc_pose(t, NEW_MAP_PATH, newr) for t in (105, 109, 112, 125, 133)}
         mm, t = worst(got, D, list(got))
         check('5b ... new layout + table: zone B / C / D / E tags and 109 on their design stop poses', mm < 0.3,
@@ -276,8 +289,8 @@ def main():
             finally:
                 paths.MAP_PATH, paths.CONFIG_PATH = keep
         legacy = {t: r for lo, hi, r in TP.LEGACY_PAIRING for t in range(lo, hi + 1)}
-        tags_old = with_cfg(paths.MAP_PATH, ROBOT, TP.stop_tags)
-        pair_old = with_cfg(paths.MAP_PATH, ROBOT, lambda: {t: TP.ref_for(t) for t in legacy})
+        tags_old = with_cfg(OLD_MAP_PATH, ROBOT, TP.stop_tags)
+        pair_old = with_cfg(OLD_MAP_PATH, ROBOT, lambda: {t: TP.ref_for(t) for t in legacy})
         check('6a tip tour plugin, map on the floor: the same 22 stops (101-111, 114-124) and the same pairing as its '
               'old tables', tags_old == list(range(101, 112)) + list(range(114, 125)) and pair_old == legacy,
               str(tags_old))

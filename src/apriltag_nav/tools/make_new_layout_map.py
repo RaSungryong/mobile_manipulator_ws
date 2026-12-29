@@ -51,7 +51,9 @@ PX_PER_M = FRONT_CAM_FX / LENS_HEIGHT_M
 DOC_PX_PER_M = 400.0 / 0.162         # the scale the layout documents' px numbers were written with
 DOCK_NODE = 590
 DOCK_TAG = 500
-DOCK_POSE_X = -1.912                 # base centre at the dock (make_layout_figures.DOCK_POSE)
+DOCK_POSE_X = -1.9137                # base centre at the dock (make_layout_figures.DOCK_POSE) = tag 500 (x -1.165, its plate's
+#                                      east edge on the MEASURED seam, D-29) - 0.55 - 0.1987: the tag reads 198.7 mm ahead of
+#                                      the lens at the charger as re-placed on 2026-12-29 (D-28)
 
 
 def build():
